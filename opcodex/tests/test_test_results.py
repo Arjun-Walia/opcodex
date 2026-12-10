@@ -40,6 +40,31 @@ class UpstreamResultGate(unittest.TestCase):
                     '<testcase classname="Example" name="error"><error/></testcase></testsuite>')
         self.assertEqual(inspect_results(self.root)['failures'], ['Example.failed', 'Example.error'])
 
+    def test_missing_z3_library_is_waived_not_hidden(self):
+        self.report('<testsuite failures="1"><testcase classname="ghidra.pcode.emu.symz3.plain.'
+                    'SymZ3PcodeEmulatorTest" name="t"><error type="java.lang.UnsatisfiedLinkError"/>'
+                    '</testcase></testsuite>')
+        result = inspect_results(self.root)
+        self.assertEqual(result['failures'], [])
+        self.assertEqual(len(result['waived']), 1)
+
+    def test_missing_private_test_data_is_waived(self):
+        self.report('<testsuite failures="1"><testcase classname="ghidra.feature.vt.api.'
+                    'BSimSelfSimilarCorrelatorTest" name="testFlow"><failure '
+                    'type="java.lang.NullPointerException"/></testcase>'
+                    '<system-out>WARN  Test data file not found: pe/x.gzf</system-out></testsuite>')
+        self.assertEqual(inspect_results(self.root)['failures'], [])
+
+    def test_other_failures_in_waived_classes_still_block(self):
+        self.report('<testsuite failures="1"><testcase classname="ghidra.feature.vt.api.'
+                    'BSimSelfSimilarCorrelatorTest" name="testFlow"><failure '
+                    'type="java.lang.AssertionError"/></testcase></testsuite>')
+        self.assertEqual(len(inspect_results(self.root)['failures']), 1)
+        self.report('<testsuite failures="1"><testcase classname="ghidra.app.Other" name="t">'
+                    '<error type="java.lang.UnsatisfiedLinkError"/></testcase>'
+                    '<system-out>Test data file not found</system-out></testsuite>')
+        self.assertEqual(len(inspect_results(self.root)['failures']), 1)
+
     def test_declared_failure_without_case_element_still_blocks(self):
         self.report('<testsuite failures="1"><testcase name="incomplete"/></testsuite>')
         self.assertEqual(len(inspect_results(self.root)['failures']), 1)
