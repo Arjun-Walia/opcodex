@@ -113,3 +113,52 @@ fn terminal_only_operations_stay_findable() {
     assert!(is_terminal_only("policy.confirmChange"));
     assert!(!is_terminal_only("policy.get"));
 }
+
+fn debug_start_op() -> Value {
+    json!({
+        "name": "debug.start",
+        "class": "read",
+        "params": {
+            "type": "object",
+            "properties": {
+                "programId": {"type": "string"},
+                "address": {"type": "string"},
+                "registers": {"description": "Starting register values, for example {\"RDI\": \"5\"}."}
+            },
+            "required": ["programId", "address"]
+        }
+    })
+}
+
+#[test]
+fn registers_take_name_equals_value_pairs() {
+    let params = parse_params(&debug_start_op(), &args(&["--registers", "RAX=1,rcx=0x10, RDI = -2"])).unwrap();
+    assert_eq!(json!({"RAX": "1", "rcx": "0x10", "RDI": "-2"}), params["registers"]);
+}
+
+#[test]
+fn registers_also_take_a_json_object() {
+    let params = parse_params(&debug_start_op(), &args(&["--registers", "{\"RSI\": \"0x10\"}"])).unwrap();
+    assert_eq!(json!({"RSI": "0x10"}), params["registers"]);
+}
+
+#[test]
+fn a_register_without_a_value_is_rejected() {
+    let error = parse_params(&debug_start_op(), &args(&["--registers", "RAX"])).unwrap_err().to_string();
+    assert!(error.contains("NAME=VALUE"), "{error}");
+    let error = parse_params(&debug_start_op(), &args(&["--registers", "RAX=,RBX=1"])).unwrap_err().to_string();
+    assert!(error.contains("RAX"), "{error}");
+}
+
+#[test]
+fn untyped_parameters_still_take_plain_text() {
+    let op = json!({"name": "x.y", "params": {"type": "object", "properties": {"note": {"description": "Any."}}}});
+    let params = parse_params(&op, &args(&["--note", "hello"])).unwrap();
+    assert_eq!(json!("hello"), params["note"]);
+}
+
+#[test]
+fn help_shows_how_to_give_registers() {
+    let text = help(&debug_start_op());
+    assert!(text.contains("--registers") && text.contains("NAME=VALUE,..."), "{text}");
+}

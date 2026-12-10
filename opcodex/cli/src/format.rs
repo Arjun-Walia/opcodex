@@ -95,9 +95,29 @@ fn text(value: &Value) -> String {
         return table(value, "\t", false);
     }
     match value.as_object() {
-        Some(object) => object.iter().map(|(k, v)| format!("{k}: {}", cell(v))).collect::<Vec<_>>().join("\n"),
+        Some(object) => object.iter().map(|(k, v)| format!("{k}: {}", text_cell(v))).collect::<Vec<_>>().join("\n"),
         None => cell(value),
     }
+}
+
+/// A field in text output: lists of words or of name/value pairs (such as the debugger's
+/// registers) read as `a b` and `RAX=0x1 RCX=0x2`; anything else as JSON.
+fn text_cell(value: &Value) -> String {
+    let Some(items) = value.as_array() else {
+        return cell(value);
+    };
+    let words: Option<Vec<String>> = items
+        .iter()
+        .map(|item| match item {
+            Value::String(s) => Some(s.clone()),
+            Value::Object(o) => match (o.get("name").and_then(Value::as_str), o.get("value")) {
+                (Some(name), Some(v)) if !v.is_object() && !v.is_array() => Some(format!("{name}={}", cell(v))),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    words.map(|w| w.join(" ")).unwrap_or_else(|| cell(value))
 }
 
 fn table(value: &Value, separator: &str, markdown: bool) -> String {
@@ -143,6 +163,18 @@ mod tests {
     fn text_prints_decompiled_code_directly() {
         let value = json!({"entry": "1000", "c": "int f(void) { return 0x2a; }"});
         assert_eq!(render(&value, Format::Text), "int f(void) { return 0x2a; }");
+    }
+
+    #[test]
+    fn text_shows_debugger_registers_as_name_value_pairs() {
+        let value = json!({"pc": "00401000", "registers": [
+            {"name": "RAX", "value": "0x1", "bits": 64},
+            {"name": "RCX", "value": "0x2a", "bits": 64}
+        ], "changed": ["RCX"]});
+        let text = render(&value, Format::Text);
+        assert!(text.contains("pc: 00401000"), "{text}");
+        assert!(text.contains("registers: RAX=0x1 RCX=0x2a"), "{text}");
+        assert!(text.contains("changed: RCX"), "{text}");
     }
 
     #[test]

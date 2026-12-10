@@ -104,40 +104,63 @@ pub fn parse_params(op: &Value, args: &[String]) -> Result<Value> {
                 valid_flags(op)
             );
         };
-        let next = args.get(i + 1).filter(|v| !v.starts_with("--"));
-        let value = match kind {
-            "boolean" => match next.map(String::as_str) {
-                Some("true") => {
-                    i += 1;
-                    Value::Bool(true)
-                }
-                Some("false") => {
-                    i += 1;
-                    Value::Bool(false)
-                }
-                _ => Value::Bool(true),
-            },
-            "integer" => {
-                let raw = next.ok_or_else(|| anyhow!("--{flag} needs a number"))?;
-                i += 1;
-                let number: i64 = raw.parse().map_err(|_| anyhow!("--{flag} must be a whole number, not {raw}"))?;
-                Value::from(number)
-            }
-            "object" | "array" => {
-                let raw = next.ok_or_else(|| anyhow!("--{flag} needs a JSON value"))?;
-                i += 1;
-                serde_json::from_str(raw).map_err(|e| anyhow!("--{flag} isn't valid JSON: {e}"))?
-            }
-            _ => {
-                let raw = args.get(i + 1).ok_or_else(|| anyhow!("--{flag} needs a value"))?;
-                i += 1;
-                Value::String(raw.clone())
-            }
-        };
+        let (value, used) = typed_value(kind, &name, flag, &args[i + 1..])?;
+        i += used;
         params.insert(name, value);
         i += 1;
     }
     Ok(Value::Object(params))
+}
+
+/// Parameters given as `NAME=VALUE,...` pairs (or a JSON object), such as debug.start's
+/// starting registers.
+const PAIR_PARAMS: [&str; 1] = ["registers"];
+
+/// Reads one flag's value as the schema type; returns it and how many arguments it used.
+fn typed_value(kind: &str, name: &str, flag: &str, rest: &[String]) -> Result<(Value, usize)> {
+    let next = rest.first().filter(|v| !v.starts_with("--"));
+    Ok(match kind {
+        "boolean" => match next.map(String::as_str) {
+            Some("true") => (Value::Bool(true), 1),
+            Some("false") => (Value::Bool(false), 1),
+            _ => (Value::Bool(true), 0),
+        },
+        "integer" => {
+            let raw = next.ok_or_else(|| anyhow!("--{flag} needs a number"))?;
+            let number: i64 = raw.parse().map_err(|_| anyhow!("--{flag} must be a whole number, not {raw}"))?;
+            (Value::from(number), 1)
+        }
+        "object" | "array" => {
+            let raw = next.ok_or_else(|| anyhow!("--{flag} needs a JSON value"))?;
+            (serde_json::from_str(raw).map_err(|e| anyhow!("--{flag} isn't valid JSON: {e}"))?, 1)
+        }
+        _ if PAIR_PARAMS.contains(&name) => {
+            let raw = next.ok_or_else(|| anyhow!("--{flag} needs NAME=VALUE pairs"))?;
+            (pairs(flag, raw)?, 1)
+        }
+        _ => {
+            let raw = rest.first().ok_or_else(|| anyhow!("--{flag} needs a value"))?;
+            (Value::String(raw.clone()), 1)
+        }
+    })
+}
+
+/// `RAX=1,RCX=0x10` (or a JSON object) as `{"RAX": "1", "RCX": "0x10"}`.
+fn pairs(flag: &str, raw: &str) -> Result<Value> {
+    if raw.trim_start().starts_with('{') {
+        let parsed: Value = serde_json::from_str(raw).map_err(|e| anyhow!("--{flag} isn't valid JSON: {e}"))?;
+        return Ok(parsed);
+    }
+    let mut out = Map::new();
+    for pair in raw.split(',').filter(|p| !p.trim().is_empty()) {
+        let (key, value) = pair
+            .split_once('=')
+            .map(|(k, v)| (k.trim(), v.trim()))
+            .filter(|(k, v)| !k.is_empty() && !v.is_empty())
+            .ok_or_else(|| anyhow!("--{flag} takes NAME=VALUE pairs separated by commas, not {}", pair.trim()))?;
+        out.insert(key.to_string(), Value::String(value.to_string()));
+    }
+    Ok(Value::Object(out))
 }
 
 /// Takes `--format X`, `--output-format X` and `--json` out of an operation's arguments, so
@@ -182,10 +205,15 @@ pub fn help(op: &Value) -> String {
         Some(props) if !props.is_empty() => {
             for (name, schema) in props {
                 let marker = if required.contains(&name.as_str()) { " (required)" } else { "" };
+                let kind = if PAIR_PARAMS.contains(&name.as_str()) {
+                    "NAME=VALUE,..."
+                } else {
+                    schema["type"].as_str().unwrap_or("value")
+                };
                 out.push_str(&format!(
                     "  --{:<22} {}{} {}\n",
                     kebab_from_camel(name),
-                    schema["type"].as_str().unwrap_or("value"),
+                    kind,
                     marker,
                     schema["description"].as_str().unwrap_or("")
                 ));
