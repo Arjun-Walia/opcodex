@@ -24,7 +24,8 @@ class ReleaseTests(unittest.TestCase):
         for name in ('opcodex/upstream.json', 'Ghidra/application.properties', 'LICENSE', 'NOTICE',
                      'MODIFICATIONS.md', 'THIRD_PARTY_NOTICES.md', 'opcodex/DISTRIBUTION_README.md',
                      f'docs/releases/{product_version}.md', 'opcodex/WHATS_NEW.html',
-                     'opcodexRun', 'opcodexRun.bat', 'opcodex/branding/opcodex.ico'):
+                     'opcodexRun', 'opcodexRun.bat', 'opcodex/branding/opcodex.ico',
+                     'opcodex/THIRD_PARTY_LICENSES.md'):
             target = self.repository / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes((ROOT / name).read_bytes())
@@ -72,6 +73,15 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(manifest['sourceArchiveSha256'], digest(self.source))
         self.assertEqual(result.with_suffix('.zip.sha256').read_text().split()[0], digest(result))
         self.assertEqual(json.loads(result.with_suffix('.json').read_text())['archiveSha256'], digest(result))
+
+    def test_package_ships_every_licence_and_notice_file(self):
+        result = self.package()
+        with ZipFile(result) as archive:
+            prefix = result.stem + '/'
+            for name, source in (('LICENSE', 'LICENSE'), ('NOTICE', 'NOTICE'),
+                                 ('THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md'),
+                                 ('THIRD_PARTY_LICENSES.md', 'opcodex/THIRD_PARTY_LICENSES.md')):
+                self.assertEqual(archive.read(prefix + name), (ROOT / source).read_bytes(), name)
 
     def test_rejects_stock_unbranded_engine(self):
         key = 'engine/Ghidra/application.properties'
