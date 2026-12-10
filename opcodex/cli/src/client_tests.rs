@@ -97,3 +97,68 @@ fn nothing_found_explains() {
     assert!(error.contains("OPCODEX_ENGINE_CMD"), "{error}");
     assert!(error.contains("reinstall"), "{error}");
 }
+
+fn session_with_port(name: &str, port: u16) -> PathBuf {
+    let dir = temp_tree(name);
+    fs::write(dir.join("engine.json"), format!("{{\"port\": {port}}}")).unwrap();
+    fs::write(dir.join("client.token"), "test-token\n").unwrap();
+    dir
+}
+
+#[test]
+fn an_engine_that_accepts_but_never_answers_fails_within_the_timeout() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        std::thread::sleep(Duration::from_secs(10));
+        drop(stream);
+    });
+    let dir = session_with_port("silent", port);
+
+    let started = std::time::Instant::now();
+    let outcome = Client::connect_running_in(&dir, "cli", Duration::from_millis(300));
+    let elapsed = started.elapsed();
+
+    let error = outcome.err().expect("a silent engine is an error").to_string();
+    assert!(elapsed < Duration::from_secs(3), "took {elapsed:?}");
+    assert!(error.contains("didn't answer"), "{error}");
+    assert!(error.contains(&port.to_string()), "{error}");
+}
+
+#[test]
+fn an_engine_that_answers_is_used() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut writer = stream.try_clone().unwrap();
+        let mut reader = BufReader::new(stream);
+        let mut line = String::new();
+        while reader.read_line(&mut line).unwrap_or(0) > 0 {
+            let request: Value = serde_json::from_str(&line).unwrap();
+            let reply = json!({"jsonrpc": "2.0", "id": request["id"], "result": {"engineVersion": "t"}});
+            writer.write_all((reply.to_string() + "\n").as_bytes()).unwrap();
+            line.clear();
+        }
+    });
+    let dir = session_with_port("answers", port);
+
+    let mut client = Client::connect_running_in(&dir, "cli", Duration::from_secs(5))
+        .unwrap()
+        .expect("a running engine");
+    assert!(client.is_shared());
+    assert_eq!(json!("t"), client.call("engine.info", json!({})).unwrap()["engineVersion"]);
+}
+
+#[test]
+fn no_session_file_or_a_closed_port_means_no_running_engine() {
+    let empty = temp_tree("no-session");
+    assert!(Client::connect_running_in(&empty, "cli", Duration::from_secs(1)).unwrap().is_none());
+    let port = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().port()
+    };
+    let stale = session_with_port("stale", port);
+    assert!(Client::connect_running_in(&stale, "cli", Duration::from_secs(1)).unwrap().is_none());
+}
