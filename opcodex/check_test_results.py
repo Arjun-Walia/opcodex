@@ -8,11 +8,39 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 
+MISSING_TEST_DATA = 'Test data file not found'
+MISSING_NATIVE_LIBRARY = 'java.lang.UnsatisfiedLinkError'
+
+# Upstream tests that need what a public CI runner lacks. Each is waived only when it fails for
+# exactly that reason; any other failure in these classes still blocks the release.
+WAIVERS = (
+    # Z3's native library is not installed on hosted runners.
+    ('ghidra.pcode.emu.symz3.', 'native'),
+    # These open binaries from Ghidra's private test-data repository.
+    ('ghidra.features.codecompare.decompile.DualDecompilerActionTest', 'data'),
+    ('ghidra.feature.vt.api.BSimSelfSimilarCorrelatorTest', 'data'),
+)
+
+
+def _waiver(classname: str, case: ET.Element, suite_output: str) -> str | None:
+    problem = case.find('failure')
+    if problem is None:
+        problem = case.find('error')
+    for prefix, kind in WAIVERS:
+        if not classname.startswith(prefix):
+            continue
+        if kind == 'native' and problem.get('type') == MISSING_NATIVE_LIBRARY:
+            return 'Z3 native library not installed'
+        if kind == 'data' and MISSING_TEST_DATA in suite_output:
+            return 'private upstream test data not available'
+    return None
+
+
 def inspect_results(root: Path) -> dict:
     reports = sorted(root.glob('Ghidra/**/build/test-results/test/TEST-*.xml'))
     if not reports:
         raise ValueError('No upstream JUnit reports found')
-    summary = {'reports': len(reports), 'tests': 0, 'skipped': 0, 'failures': []}
+    summary = {'reports': len(reports), 'tests': 0, 'skipped': 0, 'failures': [], 'waived': []}
     for report in reports:
         suite = ET.parse(report).getroot()
         cases = list(suite.iter('testcase'))
@@ -20,9 +48,14 @@ def inspect_results(root: Path) -> dict:
         summary['skipped'] += sum(case.find('skipped') is not None for case in cases)
         failed = [case for case in cases
                   if case.find('failure') is not None or case.find('error') is not None]
-        summary['failures'].extend(
-            f"{case.get('classname', report.stem)}.{case.get('name', '?')}"
-            for case in failed)
+        output = ''.join(node.text or '' for node in suite.iter('system-out'))
+        for case in failed:
+            name = f"{case.get('classname', report.stem)}.{case.get('name', '?')}"
+            reason = _waiver(case.get('classname', ''), case, output)
+            if reason:
+                summary['waived'].append(f'{name} ({reason})')
+            else:
+                summary['failures'].append(name)
         declared = sum(int(node.get(key, '0')) for node in suite.iter('testsuite')
                        for key in ('failures', 'errors'))
         if declared and not failed:
@@ -44,7 +77,10 @@ def main() -> int:
         print(f'Upstream test verification failed: {error}')
         return 1
     print(f"Upstream JUnit: {result['tests']} tests in {result['reports']} reports; "
-          f"{result['skipped']} skipped; {len(result['failures'])} failures/errors")
+          f"{result['skipped']} skipped; {len(result['failures'])} failures/errors; "
+          f"{len(result['waived'])} waived for a missing CI resource")
+    for waived in result['waived']:
+        print('WAIVED:', waived)
     for failure in result['failures']:
         print('FAILED:', failure)
     return 1 if result['failures'] else 0
