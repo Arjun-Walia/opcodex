@@ -85,3 +85,31 @@ fn an_operation_with_its_own_format_parameter_keeps_it() {
     assert_eq!(None, format);
     assert_eq!(args(&["--format", "md"]), rest);
 }
+
+#[test]
+fn commands_leave_out_terminal_only_and_desktop_only_operations() {
+    let catalog = json!([
+        {"name": "program.list", "class": "read", "description": "Lists programs."},
+        {"name": "policy.get", "class": "read", "description": "Shows the policy."},
+        {"name": "policy.requestChange", "class": "read", "description": "Starts a change."},
+        {"name": "policy.confirmChange", "class": "read", "description": "Completes a change."},
+        {"name": "policy.set", "class": "system", "description": "Desktop only."},
+        {"name": "project.close", "class": "write", "description": "Closes the project."}
+    ]);
+    let listed = commands(&catalog);
+    assert!(listed.contains("program.list"), "{listed}");
+    assert!(listed.contains("policy.get"), "{listed}");
+    assert!(listed.contains("project.close"), "{listed}");
+    for hidden in ["policy.requestChange", "policy.confirmChange", "policy.set"] {
+        assert!(!listed.contains(hidden), "{hidden} listed:\n{listed}");
+    }
+    assert_eq!(3, listed.lines().count(), "{listed}");
+}
+
+#[test]
+fn terminal_only_operations_stay_findable() {
+    let catalog = json!([{"name": "policy.requestChange", "class": "read"}]);
+    assert!(find(&catalog, "policy.requestChange").is_some());
+    assert!(is_terminal_only("policy.confirmChange"));
+    assert!(!is_terminal_only("policy.get"));
+}

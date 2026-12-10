@@ -4,6 +4,32 @@
 use anyhow::{anyhow, bail, Result};
 use serde_json::{Map, Value};
 
+/// Operations only `opcodex policy set` may call, after a person types a code at a terminal.
+pub const TERMINAL_ONLY: [&str; 2] = ["policy.requestChange", "policy.confirmChange"];
+
+pub fn is_terminal_only(name: &str) -> bool {
+    TERMINAL_ONLY.contains(&name)
+}
+
+/// The `opcodex commands` listing: every operation the CLI can run as a subcommand. Leaves out
+/// terminal-only policy steps and desktop-only (system) operations, which the engine refuses
+/// from the CLI anyway.
+pub fn commands(catalog: &Value) -> String {
+    let ops = catalog.as_array().map(Vec::as_slice).unwrap_or_default();
+    ops.iter()
+        .filter(|op| op["class"] != "system" && !is_terminal_only(op["name"].as_str().unwrap_or("")))
+        .map(|op| {
+            format!(
+                "{:<26} {:<6} {}",
+                op["name"].as_str().unwrap_or(""),
+                op["class"].as_str().unwrap_or(""),
+                op["description"].as_str().unwrap_or("")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Finds an operation by name in the result of `catalog.list`.
 pub fn find<'a>(catalog: &'a Value, name: &str) -> Option<&'a Value> {
     catalog.as_array()?.iter().find(|op| op["name"] == name)
