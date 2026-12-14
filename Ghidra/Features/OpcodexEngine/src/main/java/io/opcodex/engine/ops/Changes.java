@@ -15,7 +15,7 @@ import io.opcodex.engine.workspace.Workspace;
 
 /**
  * Journaled edits whose state is captured as a snapshot of what they touched (bytes, listing
- * units). The journal keeps the snapshot before and
+ * units, a data type, a variable type or a signature). The journal keeps the snapshot before and
  * after; reverting restores the "before" snapshot if the target still matches the "after" one.
  */
 final class Changes {
@@ -49,7 +49,10 @@ final class Changes {
 		PatchOps.ASSEMBLE, PatchOps.BYTES,
 		ListingOps.CODE, ListingSnapshot.KIND,
 		ListingOps.DATA, ListingSnapshot.KIND,
-		ListingOps.CLEAR, ListingSnapshot.KIND);
+		ListingOps.CLEAR, ListingSnapshot.KIND,
+		TypeOps.DEFINE, TypeSpecs.KIND,
+		VariableOps.RETYPE, VariableOps.VARIABLE,
+		VariableOps.SIGNATURE, VariableOps.SIGNATURE_KIND);
 
 	private Changes() {
 	}
