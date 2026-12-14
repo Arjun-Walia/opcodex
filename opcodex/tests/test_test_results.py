@@ -48,6 +48,25 @@ class UpstreamResultGate(unittest.TestCase):
         self.assertEqual(result['failures'], [])
         self.assertEqual(len(result['waived']), 1)
 
+    LATER_Z3 = ('<testsuite failures="1"><testcase classname="ghidra.pcode.emu.symz3.plain.'
+                'SymZ3PcodeEmulatorTest" name="later"><failure type="java.lang.NoClassDefFoundError" '
+                'message="java.lang.NoClassDefFoundError: Could not initialize class '
+                'ghidra.pcode.emu.symz3.SymZ3PcodeArithmetic"/></testcase></testsuite>')
+
+    def test_later_z3_tests_after_the_failed_load_are_waived(self):
+        self.report(self.LATER_Z3)
+        (self.reports / 'TEST-first.xml').write_text(
+            '<testsuite failures="1"><testcase classname="ghidra.pcode.emu.symz3.bugTest.'
+            'SymZ3PcodeEmulatorBugTest" name="first"><failure type="java.lang.UnsatisfiedLinkError" '
+            'message="java.lang.UnsatisfiedLinkError: Z3 libs not found"/></testcase></testsuite>',
+            encoding='utf-8')
+        result = inspect_results(self.root)
+        self.assertEqual((result['failures'], len(result['waived'])), ([], 2))
+
+    def test_uninitialised_z3_classes_block_when_z3_did_load(self):
+        self.report(self.LATER_Z3)
+        self.assertEqual(len(inspect_results(self.root)['failures']), 1)
+
     def test_missing_private_test_data_is_waived(self):
         self.report('<testsuite failures="1"><testcase classname="ghidra.feature.vt.api.'
                     'BSimSelfSimilarCorrelatorTest" name="testFlow"><failure '

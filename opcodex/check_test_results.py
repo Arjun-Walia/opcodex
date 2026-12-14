@@ -22,18 +22,43 @@ WAIVERS = (
 )
 
 
-def _waiver(classname: str, case: ET.Element, suite_output: str) -> str | None:
-    problem = case.find('failure')
-    if problem is None:
-        problem = case.find('error')
+def _problem(case: ET.Element) -> ET.Element:
+    found = case.find('failure')
+    return found if found is not None else case.find('error')
+
+
+def _z3_missing(problem: ET.Element, z3_load_failed: bool) -> bool:
+    # The first test sees the failed native load. Later ones in the same JVM see the classes whose
+    # setup loaded Z3 left uninitialised; waive those only when this run shows that failed load.
+    if problem.get('type') == MISSING_NATIVE_LIBRARY:
+        return True
+    return (z3_load_failed and problem.get('type') == 'java.lang.NoClassDefFoundError'
+            and 'Could not initialize class' in problem.get('message', ''))
+
+
+def _waiver(classname: str, case: ET.Element, suite_output: str, z3_load_failed: bool) -> str | None:
+    problem = _problem(case)
     for prefix, kind in WAIVERS:
         if not classname.startswith(prefix):
             continue
-        if kind == 'native' and problem.get('type') == MISSING_NATIVE_LIBRARY:
+        if kind == 'native' and _z3_missing(problem, z3_load_failed):
             return 'Z3 native library not installed'
         if kind == 'data' and MISSING_TEST_DATA in suite_output:
             return 'private upstream test data not available'
     return None
+
+
+def _classify(failed_cases: list, summary: dict) -> None:
+    z3_load_failed = any(case.get('classname', '').startswith('ghidra.pcode.emu.symz3.')
+                         and _problem(case).get('type') == MISSING_NATIVE_LIBRARY
+                         for _, case, _ in failed_cases)
+    for report, case, output in failed_cases:
+        name = f"{case.get('classname', report.stem)}.{case.get('name', '?')}"
+        reason = _waiver(case.get('classname', ''), case, output, z3_load_failed)
+        if reason:
+            summary['waived'].append(f'{name} ({reason})')
+        else:
+            summary['failures'].append(name)
 
 
 def inspect_results(root: Path) -> dict:
@@ -41,6 +66,7 @@ def inspect_results(root: Path) -> dict:
     if not reports:
         raise ValueError('No upstream JUnit reports found')
     summary = {'reports': len(reports), 'tests': 0, 'skipped': 0, 'failures': [], 'waived': []}
+    failed_cases = []
     for report in reports:
         suite = ET.parse(report).getroot()
         cases = list(suite.iter('testcase'))
@@ -49,17 +75,12 @@ def inspect_results(root: Path) -> dict:
         failed = [case for case in cases
                   if case.find('failure') is not None or case.find('error') is not None]
         output = ''.join(node.text or '' for node in suite.iter('system-out'))
-        for case in failed:
-            name = f"{case.get('classname', report.stem)}.{case.get('name', '?')}"
-            reason = _waiver(case.get('classname', ''), case, output)
-            if reason:
-                summary['waived'].append(f'{name} ({reason})')
-            else:
-                summary['failures'].append(name)
+        failed_cases.extend((report, case, output) for case in failed)
         declared = sum(int(node.get(key, '0')) for node in suite.iter('testsuite')
                        for key in ('failures', 'errors'))
         if declared and not failed:
             summary['failures'].append(f'{report}: {declared} declared failures/errors')
+    _classify(failed_cases, summary)
     if not summary['tests']:
         raise ValueError('Upstream reports contain no test cases')
     if summary['tests'] == summary['skipped']:
