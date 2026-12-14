@@ -9,6 +9,7 @@ import './styles/app.css';
 import './styles/experience.css';
 import './styles/tools.css';
 import './styles/chat.css';
+import './styles/workspace.css';
 import { App } from './App';
 
 createRoot(document.getElementById('root')!).render(

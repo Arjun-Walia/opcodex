@@ -7,6 +7,9 @@ import { DecompileView, DisassemblyView, HexView } from '../components/CodeViews
 import { FunctionList } from '../components/FunctionList';
 import { Inspector } from '../components/Inspector';
 import { StringsView } from '../components/StringsView';
+import { SearchView } from '../components/SearchView';
+import { SymbolsView } from '../components/SymbolsView';
+import { TypesView } from '../components/TypesView';
 import { usePrefs } from '../state/prefs';
 import { useSession, type Tab } from '../state/session';
 import { Overview } from './Overview';
@@ -19,7 +22,13 @@ const TABS: { id: Tab; label: string; key: string }[] = [
   { id: 'strings', label: 'Strings', key: '5' },
   { id: 'graph', label: 'Graph', key: '6' },
   { id: 'debug', label: 'Debug', key: '7' },
+  { id: 'symbols', label: 'Symbols', key: '8' },
+  { id: 'search', label: 'Search', key: '9' },
+  { id: 'types', label: 'Types', key: '0' },
 ];
+
+/** Views that keep their state while the location changes. */
+const KEEP: Tab[] = ['strings', 'debug', 'graph', 'symbols', 'search', 'types'];
 
 function Tabs() {
   const session = useSession();
@@ -133,7 +142,7 @@ export function Workspace() {
             <X size={15} />
           </button>
         </div>
-        <div className="view" role="tabpanel" key={session.tab === 'strings' || session.tab === 'debug' || session.tab === 'graph' ? session.tab : `${session.tab}:${session.location ?? ''}`}>
+        <div className="view" role="tabpanel" key={KEEP.includes(session.tab) ? session.tab : `${session.tab}:${session.location ?? ''}`}>
           {session.tab === 'overview' && <Overview />}
           {session.tab === 'decompile' && <DecompileView />}
           {session.tab === 'disassembly' && <DisassemblyView />}
@@ -141,6 +150,9 @@ export function Workspace() {
           {session.tab === 'strings' && <StringsView />}
           {session.tab === 'graph' && <GraphView />}
           {session.tab === 'debug' && <DebugView />}
+          {session.tab === 'symbols' && <SymbolsView />}
+          {session.tab === 'search' && <SearchView />}
+          {session.tab === 'types' && <TypesView />}
         </div>
       </section>
       <div className="slot slot-right">

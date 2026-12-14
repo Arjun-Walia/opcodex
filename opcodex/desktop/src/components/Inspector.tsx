@@ -1,7 +1,9 @@
 // Copyright 2026 Opcodex contributors. SPDX-License-Identifier: Apache-2.0
 import { useState, type FormEvent } from 'react';
-import { Bot, Check, History, Pencil, Undo2, User } from 'lucide-react';
+import { Bot, Check, History, Pencil, PenLine, Undo2, User } from 'lucide-react';
 import { call, EngineError } from '../engine/client';
+import { REVERTIBLE } from '../engine/edits';
+import { SignatureDialog } from './EditDialogs';
 import type { FunctionDetail, HistoryEntry, Page, Xref } from '../engine/types';
 import { useEngine, useSession } from '../state/session';
 
@@ -48,6 +50,7 @@ function RenameForm({ fn, onDone }: { fn: FunctionDetail; onDone: () => void }) 
 export function Inspector() {
   const session = useSession();
   const [renaming, setRenaming] = useState(false);
+  const [signing, setSigning] = useState(false);
   const fn = useEngine<FunctionDetail>(
     session.location ? 'function.get' : null,
     { programId: session.programId, address: session.location },
@@ -84,6 +87,16 @@ export function Inspector() {
             <button
               type="button"
               className="icon-button"
+              aria-label="Edit signature"
+              title="Edit signature"
+              style={{ marginLeft: 'auto' }}
+              onClick={() => setSigning(true)}
+            >
+              <PenLine size={14} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
               aria-label="Rename function"
               title="Rename (N)"
               onClick={() => setRenaming((r) => !r)}
@@ -96,6 +109,7 @@ export function Inspector() {
           ) : (
             <pre className="signature">{detail.signature}</pre>
           )}
+          {signing && <SignatureDialog entry={detail.entry} signature={detail.signature} onClose={() => setSigning(false)} />}
           <dl className="kv" style={{ marginTop: 12 }}>
             <dt>Entry</dt>
             <dd className="mono">{detail.entry}</dd>
@@ -182,7 +196,7 @@ export function Inspector() {
                     {h.actor} · {when(h.time)}
                   </div>
                 </div>
-                {(h.op === 'symbol.rename' || h.op === 'comment.set') && (
+                {REVERTIBLE.has(h.op) && (
                   <button
                     type="button"
                     className="icon-button"
