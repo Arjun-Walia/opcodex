@@ -55,8 +55,7 @@ final class CodeOps {
 			services.workspace().get(Params.requireString(params, "programId"));
 		Program program = handle.program();
 		Function function = FunctionOps.containing(program, params);
-		DecompilerPool pool =
-			handle.attachment(DecompilerPool.class, () -> new DecompilerPool(program));
+		DecompilerPool pool = DecompilerPool.of(handle);
 		DecompileResults results = pool.decompile(function, Params.integer(params, "timeoutSec", 30));
 
 		JsonObject out = new JsonObject();

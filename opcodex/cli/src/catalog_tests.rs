@@ -85,3 +85,14 @@ fn an_operation_with_its_own_format_parameter_keeps_it() {
     assert_eq!(None, format);
     assert_eq!(args(&["--format", "md"]), rest);
 }
+
+#[test]
+fn listing_leaves_out_terminal_only_policy_operations() {
+    let catalog = json!([
+        {"name": "program.list", "class": "read"},
+        {"name": "policy.requestChange", "class": "read"},
+        {"name": "policy.confirmChange", "class": "read"}
+    ]);
+    let names: Vec<&str> = listed(&catalog).iter().filter_map(|op| op["name"].as_str()).collect();
+    assert_eq!(vec!["program.list"], names);
+}

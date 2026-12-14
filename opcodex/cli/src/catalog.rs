@@ -4,6 +4,20 @@
 use anyhow::{anyhow, bail, Result};
 use serde_json::{Map, Value};
 
+/// Operations only `opcodex policy set` uses; never listed by `opcodex commands`, even when an
+/// older engine still advertises them.
+pub const TERMINAL_ONLY: [&str; 2] = ["policy.requestChange", "policy.confirmChange"];
+
+/// The operations `opcodex commands` shows.
+pub fn listed(catalog: &Value) -> Vec<&Value> {
+    catalog
+        .as_array()
+        .map(|ops| {
+            ops.iter().filter(|op| !TERMINAL_ONLY.contains(&op["name"].as_str().unwrap_or(""))).collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Finds an operation by name in the result of `catalog.list`.
 pub fn find<'a>(catalog: &'a Value, name: &str) -> Option<&'a Value> {
     catalog.as_array()?.iter().find(|op| op["name"] == name)

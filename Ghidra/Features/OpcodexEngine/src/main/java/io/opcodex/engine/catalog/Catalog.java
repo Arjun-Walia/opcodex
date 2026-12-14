@@ -41,9 +41,13 @@ public final class Catalog {
 		}
 	}
 
+	/** Describes every listed operation; unlisted ones stay callable but aren't advertised. */
 	public synchronized JsonArray describe() {
 		JsonArray out = new JsonArray();
 		for (Operation op : operations.values()) {
+			if (!op.listed()) {
+				continue;
+			}
 			JsonObject entry = new JsonObject();
 			entry.addProperty("name", op.name());
 			entry.addProperty("description", op.description());

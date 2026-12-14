@@ -71,16 +71,55 @@ final class ProjectOps {
 						program.getFunctionManager().getFunctionCount());
 					return out;
 				}),
+			new Operation("program.upgrade",
+				"Opens a program saved by an older version, upgrading its file. Older versions " +
+					"can't open it afterwards. Other operations refuse such programs until then.",
+				OperationClass.WRITE, FunctionOps.programParam(), Schemas.any("Program."),
+				(ctx, params) -> upgrade(services, ctx, params)),
 			new Operation("program.list",
-				"Lists the programs in the open project. Open programs include their language " +
-					"and revision.",
-				OperationClass.READ, Schemas.object(), Schemas.any("Programs."),
-				(ctx, params) -> listPrograms(services)));
+				"Lists the programs in the open project, a page at a time. Open programs " +
+					"include their language and revision.",
+				OperationClass.READ, Paging.addTo(Schemas.object()), Schemas.any("A page of programs."),
+				(ctx, params) -> listPrograms(services, params)));
 	}
 
-	private static JsonArray listPrograms(EngineServices services) throws RpcException {
+	private static JsonObject upgrade(EngineServices services, CallContext ctx, JsonObject params)
+			throws RpcException {
+		String programId = Params.requireString(params, "programId");
+		boolean wasOpen = services.workspace().openHandle(programId).isPresent();
+		ProgramHandle handle = services.workspace().get(programId, true);
+		if (!wasOpen) {
+			EditOps.append(services, new io.opcodex.engine.journal.JournalEntry(
+				io.opcodex.engine.journal.JournalEntry.newId(),
+				io.opcodex.engine.journal.JournalEntry.now(), ctx.actor(), "program.upgrade",
+				programId, handle.revision(), handle.revision(), new JsonObject(),
+				com.google.gson.JsonNull.INSTANCE, com.google.gson.JsonNull.INSTANCE, null,
+				"opened " + handle.program().getDomainFile().getPathname() + " (upgrade allowed)"));
+		}
+		JsonObject out = new JsonObject();
+		out.addProperty("programId", handle.id());
+		out.addProperty("revision", handle.revision());
+		return out;
+	}
+
+	private static JsonObject listPrograms(EngineServices services, JsonObject params)
+			throws RpcException {
+		List<DomainFile> files = services.workspace().programFiles();
+		int start = 0;
+		String cursor = Params.string(params, "cursor");
+		if (cursor != null) {
+			try {
+				start = Integer.parseUnsignedInt(cursor);
+			}
+			catch (NumberFormatException e) {
+				throw new RpcException(ErrorCode.INVALID_PARAMS,
+					"cursor must be the nextCursor of a previous page.");
+			}
+		}
+		int limit = Paging.limit(params);
 		JsonArray out = new JsonArray();
-		for (DomainFile file : services.workspace().programFiles()) {
+		int end = Math.min(files.size(), start + limit);
+		for (DomainFile file : files.subList(Math.min(start, end), end)) {
 			String id = ProgramHandle.idFor(file);
 			JsonObject entry = new JsonObject();
 			entry.addProperty("programId", id);
@@ -94,7 +133,7 @@ final class ProjectOps {
 			}, () -> entry.addProperty("open", false));
 			out.add(entry);
 		}
-		return out;
+		return Paging.page(out, end < files.size() ? Integer.toString(end) : null);
 	}
 
 	private static Path directory(CallContext ctx, JsonObject params) throws RpcException {

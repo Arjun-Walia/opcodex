@@ -112,4 +112,50 @@ public class LineTransportTest {
 			server.stop();
 		}
 	}
+
+	private static JsonObject call(Socket socket, int id) throws IOException {
+		socket.setSoTimeout(10_000);
+		OutputStream os = socket.getOutputStream();
+		os.write((validCall(id) + "\n").getBytes(StandardCharsets.UTF_8));
+		os.flush();
+		String line = new BufferedReader(
+			new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)).readLine();
+		return line == null ? null : JsonParser.parseString(line).getAsJsonObject();
+	}
+
+	@Test
+	public void tcpServerRefusesConnectionsPastItsLimit() throws Exception {
+		TcpServer server = new TcpServer(2);
+		int port = server.start(dispatcher);
+		java.net.InetAddress loopback = java.net.InetAddress.getLoopbackAddress();
+		try (Socket first = new Socket(loopback, port); Socket second = new Socket(loopback, port)) {
+			assertEquals("pong", call(first, 1).get("result").getAsString());
+			assertEquals("pong", call(second, 2).get("result").getAsString());
+			try (Socket third = new Socket(loopback, port)) {
+				third.setSoTimeout(10_000);
+				BufferedReader reader = new BufferedReader(
+					new InputStreamReader(third.getInputStream(), StandardCharsets.UTF_8));
+				JsonObject refused = JsonParser.parseString(reader.readLine()).getAsJsonObject();
+				assertEquals("CONFLICT", refused.getAsJsonObject("error")
+						.getAsJsonObject("data").get("code").getAsString());
+				assertNull(reader.readLine());
+			}
+			first.close();
+			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+			JsonObject answer = null;
+			while (answer == null && System.nanoTime() < deadline) {
+				try (Socket again = new Socket(loopback, port)) {
+					answer = call(again, 4);
+				}
+				if (answer == null || !answer.has("result")) {
+					answer = null;
+					Thread.sleep(20);
+				}
+			}
+			assertNotNull("A slot frees up when a client disconnects", answer);
+		}
+		finally {
+			server.stop();
+		}
+	}
 }

@@ -34,6 +34,8 @@ import io.opcodex.engine.session.SessionFiles;
 public final class EngineMain implements GhidraLaunchable {
 
 	private static final SecureRandom RANDOM = new SecureRandom();
+	/** Exit status when another engine host already serves this user's session folder. */
+	static final int ENGINE_ALREADY_RUNNING = 3;
 
 	@Override
 	public void launch(GhidraApplicationLayout layout, String[] args) throws Exception {
@@ -85,7 +87,15 @@ public final class EngineMain implements GhidraLaunchable {
 		TcpServer server = new TcpServer();
 		int port = server.start(core.dispatcher());
 		Path sessionDir = SessionFiles.defaultDir();
-		SessionFiles.write(sessionDir, clientToken, port, "community", "1.0");
+		try {
+			SessionFiles.write(sessionDir, clientToken, port, "community", "1.0");
+		}
+		catch (SessionFiles.EngineRunningException e) {
+			server.stop();
+			core.close();
+			System.err.println(e.getMessage());
+			System.exit(ENGINE_ALREADY_RUNNING);
+		}
 		CountDownLatch stopped = new CountDownLatch(1);
 		Runtime.getRuntime().addShutdownHook(new Thread(() -> {
 			server.stop();
