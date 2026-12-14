@@ -29,6 +29,7 @@ public final class CommunityOperations implements OperationProvider {
 		all.addAll(DebugOps.operations(services));
 		all.addAll(PluginOps.operations(services));
 		all.addAll(SymbolOps.operations(services));
+		all.addAll(SearchOps.operations(services));
 		return all;
 	}
 }
