@@ -105,3 +105,34 @@ fn no_engine_and_no_command_explains_how_to_start() {
     assert_eq!(Some(1), out.status.code());
     assert!(String::from_utf8_lossy(&out.stderr).contains("OPCODEX_ENGINE_CMD"));
 }
+
+#[test]
+fn e2e_scan_writes_sarif_and_reports() {
+    let Some(mut engine) = common::Engine::start() else {
+        eprintln!("skipped: set OPCODEX_ENGINE_CMD to run end-to-end tests");
+        return;
+    };
+    engine.project_allowing_writes("scan");
+    let elf = common::write_return42_elf();
+    let dir = engine.session_dir.clone();
+    let imported = json_out(&opcodex(&dir, &["program.import", "--path",
+        elf.to_str().unwrap(), "--name", "ret42.elf"]));
+    let program_id = imported["programId"].as_str().unwrap().to_string();
+    json_out(&opcodex(&dir, &["program.analyze", "--program-id", &program_id]));
+
+    let scan = json_out(&opcodex(&dir, &["scan.run", "--program-id", &program_id]));
+    assert!(scan["scanId"].is_string());
+
+    // `opcodex scan.sarif ... > out.sarif` gives a SARIF 2.1.0 log.
+    let out = opcodex(&dir, &["scan.sarif", "--program-id", &program_id]);
+    let file = engine.projects_dir.join("out.sarif");
+    std::fs::write(&file, &out.stdout).unwrap();
+    let sarif: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).expect("sarif json");
+    assert_eq!("2.1.0", sarif["version"]);
+    assert_eq!("Opcodex", sarif["runs"][0]["tool"]["driver"]["name"]);
+
+    let report = json_out(&opcodex(&dir, &["report.generate", "--program-id", &program_id,
+        "--format", "html"]));
+    assert_eq!("text/html", report["mediaType"]);
+    assert!(report["content"].as_str().unwrap().starts_with("<!DOCTYPE html>"));
+}
