@@ -1,7 +1,7 @@
 // Copyright 2026 Opcodex contributors. SPDX-License-Identifier: Apache-2.0
 import { useEffect, useState } from 'react';
 import { Command } from 'cmdk';
-import { Binary, Bot, Braces, Bug, FileCode2, FolderOpen, FunctionSquare, Gauge, GitBranch, Hash, House, MessageSquare, Moon, Puzzle } from 'lucide-react';
+import { Binary, Bot, Braces, Bug, FileCode2, FolderOpen, FunctionSquare, Gauge, GitBranch, Hash, House, MessageSquare, Moon, Puzzle, ShieldAlert } from 'lucide-react';
 import { call } from '../engine/client';
 import type { FunctionSummary, Page } from '../engine/types';
 import { useSession } from '../state/session';
@@ -92,11 +92,14 @@ export function CommandPalette({ onClose, onHome, onOpenProgram, onOpenProject, 
               <Command.Item onSelect={() => run(() => session.setTab('strings'))}>
                 <Hash size={15} /> Strings <span className="hint">Alt 5</span>
               </Command.Item>
+              <Command.Item onSelect={() => run(() => session.setTab('findings'))}>
+                <ShieldAlert size={15} /> Findings <span className="hint">Alt 6</span>
+              </Command.Item>
               <Command.Item onSelect={() => run(() => session.setTab('graph'))}>
-                <GitBranch size={15} /> Graph <span className="hint">Alt 6</span>
+                <GitBranch size={15} /> Graph <span className="hint">Alt 7</span>
               </Command.Item>
               <Command.Item onSelect={() => run(() => session.setTab('debug'))}>
-                <Bug size={15} /> Debug <span className="hint">Alt 7</span>
+                <Bug size={15} /> Debug <span className="hint">Alt 8</span>
               </Command.Item>
             </Command.Group>
           )}

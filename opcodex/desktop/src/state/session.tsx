@@ -4,7 +4,7 @@ import { call, EngineError } from '../engine/client';
 import type { Job, ProgramEntry } from '../engine/types';
 import { addRecent, loadRecent, saveRecent, type RecentProject } from '../lib/recent';
 
-export type Tab = 'overview' | 'decompile' | 'disassembly' | 'hex' | 'strings' | 'graph' | 'debug';
+export type Tab = 'overview' | 'decompile' | 'disassembly' | 'hex' | 'strings' | 'findings' | 'graph' | 'debug';
 
 /** Views that follow navigation instead of switching to Code. */
 const STAYS: Tab[] = ['disassembly', 'graph', 'debug'];
