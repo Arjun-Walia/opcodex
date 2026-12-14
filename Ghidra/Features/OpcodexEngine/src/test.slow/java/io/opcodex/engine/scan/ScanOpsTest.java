@@ -176,4 +176,22 @@ public class ScanOpsTest extends AbstractGhidraHeadlessIntegrationTest {
 		} while (System.nanoTime() < deadline);
 		throw new AssertionError("Job did not finish: " + id);
 	}
+
+	@Test
+	public void reportsIncludeTriageFindingsAndHistoryInBothFormats() {
+		engine.client("scan.run", params("programId", programId));
+		JsonObject md = engine.client("report.generate", params("programId", programId))
+				.getAsJsonObject();
+		assertEquals("vulnerable-report.md", md.get("fileName").getAsString());
+		String markdown = md.get("content").getAsString();
+		assertTrue(markdown.contains("## Findings"));
+		assertTrue(markdown.contains("OPX001"));
+		assertTrue(markdown.contains("scan.run"));
+		JsonObject html = engine.client("report.generate",
+			params("programId", programId, "format", "html")).getAsJsonObject();
+		assertEquals("text/html", html.get("mediaType").getAsString());
+		String page = html.get("content").getAsString();
+		assertTrue(page.contains("OPX004"));
+		assertFalse(page.contains("<script"));
+	}
 }

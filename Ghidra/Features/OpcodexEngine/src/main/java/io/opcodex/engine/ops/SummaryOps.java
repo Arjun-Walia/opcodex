@@ -65,7 +65,7 @@ final class SummaryOps {
 				(ctx, params) -> read(FunctionOps.program(services, params), params)));
 	}
 
-	private static JsonObject summary(Program program) {
+	static JsonObject summary(Program program) {
 		JsonObject out = new JsonObject();
 		out.addProperty("name", program.getName());
 		out.addProperty("format", Objects.requireNonNullElse(program.getExecutableFormat(), ""));
