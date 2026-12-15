@@ -13,6 +13,8 @@ import com.google.gson.*;
 
 import ghidra.test.AbstractGhidraHeadlessIntegrationTest;
 import io.opcodex.engine.EngineHarness;
+import io.opcodex.engine.workspace.ProgramHandle;
+import io.opcodex.engine.workspace.Workspace;
 
 /** scan.run, scan.results and scan.sarif through the engine, as the CLI and MCP use them. */
 public class ScanOpsTest extends AbstractGhidraHeadlessIntegrationTest {
@@ -131,6 +133,45 @@ public class ScanOpsTest extends AbstractGhidraHeadlessIntegrationTest {
 		JsonObject job = waitForJob(jobId);
 		assertEquals(job.toString(), "done", job.get("state").getAsString());
 		assertTrue(job.getAsJsonObject("result").has("scanId"));
+	}
+
+	@Test
+	public void foregroundScanDoesNotHoldTheWorkspaceLock() throws Exception {
+		Workspace workspace = engine.core().services().workspace();
+		ProgramHandle handle = workspace.get(programId);
+		Thread scan;
+		// The scan needs the handle's monitor to get its decompiler pool, so holding it parks the
+		// scan part-way through.
+		synchronized (handle) {
+			scan = new Thread(() -> engine.client("scan.run", params("programId", programId)),
+				"test-scan");
+			scan.start();
+			waitUntilBlocked(scan);
+			assertTrue("Another client can use the workspace while a scan runs",
+				lockWithin(workspace, 10));
+		}
+		scan.join(TimeUnit.SECONDS.toMillis(120));
+		assertFalse(scan.isAlive());
+	}
+
+	static void waitUntilBlocked(Thread thread) throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+		while (thread.getState() != Thread.State.BLOCKED) {
+			assertTrue("thread never blocked", System.nanoTime() < deadline);
+			Thread.sleep(10);
+		}
+	}
+
+	private static boolean lockWithin(Object monitor, int seconds) throws InterruptedException {
+		Thread locker = new Thread(() -> {
+			synchronized (monitor) {
+				// Acquired: the monitor was free.
+			}
+		}, "test-locker");
+		locker.setDaemon(true);
+		locker.start();
+		locker.join(TimeUnit.SECONDS.toMillis(seconds));
+		return !locker.isAlive();
 	}
 
 	@Test

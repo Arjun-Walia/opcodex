@@ -107,12 +107,18 @@ final class ScanOps {
 			throws RpcException {
 		Workspace workspace = services.workspace();
 		RuleSet rules = selectRules(params);
+		int timeout = Params.integer(params, "timeoutSec", 30);
+		ProgramHandle handle;
+		Journal journal;
+		ScanStore store;
+		List<Function> scope;
+		// Gather what the scan needs under the lock, then scan outside it so a long scan
+		// doesn't block every other client.
 		synchronized (workspace) {
-			ProgramHandle handle = workspace.get(Params.requireString(params, "programId"));
-			Journal journal = workspace.journal();
-			ScanStore store = new ScanStore(workspace.opcodexDataDir());
-			List<Function> scope = scope(handle.program(), params);
-			int timeout = Params.integer(params, "timeoutSec", 30);
+			handle = workspace.get(Params.requireString(params, "programId"));
+			journal = workspace.journal();
+			store = new ScanStore(workspace.opcodexDataDir());
+			scope = scope(handle.program(), params);
 			if (params.has("background") && params.get("background").getAsBoolean()) {
 				Job job = workspace.jobs().start(journal, RUN, handle.id(), ctx.events(),
 					monitor -> run(handle, rules, scope, timeout, journal, store, ctx.actor(),
@@ -121,13 +127,13 @@ final class ScanOps {
 				out.addProperty("jobId", job.id());
 				return out;
 			}
-			try {
-				return run(handle, rules, scope, timeout, journal, store, ctx.actor(),
-					TaskMonitor.DUMMY);
-			}
-			catch (ghidra.util.exception.CancelledException e) {
-				throw new RpcException(ErrorCode.CANCELLED, "The scan was cancelled.");
-			}
+		}
+		try {
+			return run(handle, rules, scope, timeout, journal, store, ctx.actor(),
+				TaskMonitor.DUMMY);
+		}
+		catch (ghidra.util.exception.CancelledException e) {
+			throw new RpcException(ErrorCode.CANCELLED, "The scan was cancelled.");
 		}
 	}
 
