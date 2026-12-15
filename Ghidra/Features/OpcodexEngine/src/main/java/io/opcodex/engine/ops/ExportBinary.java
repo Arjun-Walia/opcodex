@@ -32,8 +32,9 @@ final class ExportBinary {
 			Schemas.bool("Replace an existing file (default false: refuse)."), false);
 		return new Operation(NAME,
 			"Writes the original file in its original format with the program's byte patches " +
-				"applied. Refuses to replace an existing file unless overwrite is true.",
-			OperationClass.WRITE, params, Schemas.any("The path and size written."),
+				"applied. Refuses to replace an existing file unless overwrite is true. Writes " +
+			"anywhere on this computer, so clients need the run approval.",
+			OperationClass.RUN, params, Schemas.any("The path and size written."),
 			(ctx, p) -> export(services, ctx, p));
 	}
 
@@ -64,7 +65,7 @@ final class ExportBinary {
 			throw new RpcException(ErrorCode.INVALID_PARAMS,
 				"This program wasn't imported from a file, so there's no original file to export.");
 		}
-		long size = write(program, path);
+		long size = write(program, path, overwrite);
 		JsonObject out = new JsonObject();
 		out.addProperty("path", path.toString());
 		out.addProperty("bytes", size);
@@ -72,7 +73,7 @@ final class ExportBinary {
 	}
 
 	/** Exports to a temporary file beside the target, then moves it into place. */
-	private static long write(Program program, Path path) throws RpcException {
+	private static long write(Program program, Path path, boolean overwrite) throws RpcException {
 		Path temp = null;
 		try {
 			Path dir = path.toAbsolutePath().getParent();
@@ -84,7 +85,7 @@ final class ExportBinary {
 				throw new RpcException(ErrorCode.ENGINE_ERROR,
 					"Couldn't export the file. See the engine log.");
 			}
-			Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING);
+			moveIntoPlace(temp, path, overwrite);
 			return Files.size(path);
 		}
 		catch (IOException | ghidra.app.util.exporter.ExporterException e) {
@@ -93,14 +94,38 @@ final class ExportBinary {
 				"Couldn't write " + path + ": " + e.getMessage());
 		}
 		finally {
-			if (temp != null) {
-				try {
-					Files.deleteIfExists(temp);
-				}
-				catch (IOException e) {
-					Msg.warn(ExportBinary.class, "Couldn't remove " + temp);
-				}
-			}
+			deleteTemp(temp);
+		}
+	}
+
+	/**
+	 * Moves the export into place. Without overwrite the move itself refuses an existing
+	 * target, so a file that appeared after the first check is never replaced.
+	 */
+	static void moveIntoPlace(Path temp, Path path, boolean overwrite)
+			throws IOException, RpcException {
+		if (overwrite) {
+			Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING);
+			return;
+		}
+		try {
+			Files.move(temp, path);
+		}
+		catch (FileAlreadyExistsException e) {
+			throw new RpcException(ErrorCode.CONFLICT,
+				path + " already exists. Pass overwrite: true to replace it.");
+		}
+	}
+
+	private static void deleteTemp(Path temp) {
+		if (temp == null) {
+			return;
+		}
+		try {
+			Files.deleteIfExists(temp);
+		}
+		catch (IOException e) {
+			Msg.warn(ExportBinary.class, "Couldn't remove " + temp);
 		}
 	}
 }

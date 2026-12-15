@@ -151,8 +151,25 @@ public class PatchOpsTest extends AbstractGhidraHeadlessIntegrationTest {
 	}
 
 	@Test
-	public void exportBinaryRefusesNetworkPathsFromClients() {
+	public void exportBinaryWritesOutsideTheProjectSoClientsNeedRunApproval() throws Exception {
+		Path out = engine.projectsDir().resolve("agent.bin");
+		JsonObject exportParams = params("programId", programId, "path", out.toString());
 		engine.desktop("policy.set", params("mode", "allow-writes"));
+		JsonObject refused = engine.raw(EngineHarness.CLIENT, null, "program.exportBinary",
+			exportParams);
+		assertEquals("APPROVAL_REQUIRED", EngineHarness.errorCode(refused));
+		assertFalse(Files.exists(out));
+
+		engine.desktop("policy.set", params("mode", "allow-all"));
+		JsonObject allowed = engine.raw(EngineHarness.CLIENT, null, "program.exportBinary",
+			exportParams);
+		assertNull(allowed.toString(), EngineHarness.errorCode(allowed));
+		assertTrue(Files.exists(out));
+	}
+
+	@Test
+	public void exportBinaryRefusesNetworkPathsFromClients() {
+		engine.desktop("policy.set", params("mode", "allow-all"));
 		JsonObject response = engine.raw(EngineHarness.CLIENT, null, "program.exportBinary",
 			params("programId", programId, "path", "\\\\server\\share\\x.bin"));
 		assertEquals("INVALID_PARAMS", EngineHarness.errorCode(response));
