@@ -124,6 +124,90 @@ public class LineTransportTest {
 	}
 
 	@Test
+	public void idleUnauthenticatedConnectionIsClosedAndFreesItsSlot() throws Exception {
+		TcpServer server = new TcpServer(1, java.time.Duration.ofMillis(300));
+		int port = server.start(dispatcher);
+		java.net.InetAddress loopback = java.net.InetAddress.getLoopbackAddress();
+		try (Socket idle = new Socket(loopback, port)) {
+			idle.setSoTimeout(10_000);
+			assertEquals("The engine closes a connection that never authenticates", -1,
+				idle.getInputStream().read());
+			JsonObject answer = null;
+			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+			while (answer == null && System.nanoTime() < deadline) {
+				try (Socket next = new Socket(loopback, port)) {
+					answer = call(next, 5);
+				}
+				if (answer == null || !answer.has("result")) {
+					answer = null;
+					Thread.sleep(20);
+				}
+			}
+			assertNotNull("The idle connection's slot is free again", answer);
+		}
+		finally {
+			server.stop();
+		}
+	}
+
+	@Test
+	public void authenticatedConnectionsOutliveTheAuthTimeoutEvenOnLongCalls() throws Exception {
+		Catalog catalog = new Catalog();
+		catalog.register(new Operation("demo.slow", "Sleeps.", OperationClass.READ,
+			Schemas.object(), Schemas.object(), (ctx, params) -> {
+				try {
+					Thread.sleep(800);
+				}
+				catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+				return new JsonPrimitive("slept");
+			}));
+		Dispatcher slow = new Dispatcher(catalog,
+			Map.of(TOKEN, new Credential(Credential.Kind.CLIENT, TOKEN)), null);
+		TcpServer server = new TcpServer(1, java.time.Duration.ofMillis(300));
+		int port = server.start(slow);
+		try (Socket socket = new Socket(java.net.InetAddress.getLoopbackAddress(), port)) {
+			socket.setSoTimeout(10_000);
+			OutputStream os = socket.getOutputStream();
+			BufferedReader reader = new BufferedReader(
+				new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+			for (int id = 1; id <= 2; id++) {
+				os.write(("{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"demo.slow\"," +
+					"\"auth\":\"" + TOKEN + "\"}\n").getBytes(StandardCharsets.UTF_8));
+				os.flush();
+				String line = reader.readLine();
+				assertNotNull("call " + id + " got no answer", line);
+				assertEquals("slept", JsonParser.parseString(line).getAsJsonObject()
+						.get("result").getAsString());
+			}
+		}
+		finally {
+			server.stop();
+		}
+	}
+
+	@Test
+	public void requestsWithAWrongTokenDoNotKeepAConnectionOpen() throws Exception {
+		TcpServer server = new TcpServer(1, java.time.Duration.ofMillis(300));
+		int port = server.start(dispatcher);
+		try (Socket socket = new Socket(java.net.InetAddress.getLoopbackAddress(), port)) {
+			socket.setSoTimeout(10_000);
+			OutputStream os = socket.getOutputStream();
+			os.write(("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"demo.echo\",\"auth\":\"nope\"}\n")
+					.getBytes(StandardCharsets.UTF_8));
+			os.flush();
+			BufferedReader reader = new BufferedReader(
+				new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+			assertTrue(reader.readLine().contains("UNAUTHORIZED"));
+			assertNull("closed after the auth timeout", reader.readLine());
+		}
+		finally {
+			server.stop();
+		}
+	}
+
+	@Test
 	public void tcpServerRefusesConnectionsPastItsLimit() throws Exception {
 		TcpServer server = new TcpServer(2);
 		int port = server.start(dispatcher);

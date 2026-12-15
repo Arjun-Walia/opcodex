@@ -57,6 +57,15 @@ public final class Dispatcher {
 	}
 
 	public String handleLine(String line, Consumer<JsonObject> events) {
+		return handleLine(line, events, () -> {
+		});
+	}
+
+	/**
+	 * Handles one request line; {@code onAuthenticated} runs as soon as the request's token is
+	 * accepted, before the operation itself, so a transport can tell a client from a stranger.
+	 */
+	public String handleLine(String line, Consumer<JsonObject> events, Runnable onAuthenticated) {
 		JsonObject request;
 		try {
 			JsonElement parsed = JsonParser.parseString(line);
@@ -70,11 +79,13 @@ public final class Dispatcher {
 			return error(JsonNull.INSTANCE, PARSE_ERROR, "Invalid JSON.", null, null).toString();
 		}
 		JsonElement id = request.has("id") ? request.get("id") : null;
-		JsonObject response = dispatch(request, id == null ? JsonNull.INSTANCE : id, events);
+		JsonObject response =
+			dispatch(request, id == null ? JsonNull.INSTANCE : id, events, onAuthenticated);
 		return id == null ? null : response.toString();
 	}
 
-	private JsonObject dispatch(JsonObject request, JsonElement id, Consumer<JsonObject> events) {
+	private JsonObject dispatch(JsonObject request, JsonElement id, Consumer<JsonObject> events,
+			Runnable onAuthenticated) {
 		if (!"2.0".equals(stringOrNull(request, "jsonrpc"))) {
 			return error(id, INVALID_REQUEST, "jsonrpc must be \"2.0\".", null, null);
 		}
@@ -86,6 +97,7 @@ public final class Dispatcher {
 		if (credential == null) {
 			return domainError(id, new RpcException(ErrorCode.UNAUTHORIZED, "Not authorized."));
 		}
+		onAuthenticated.run();
 		Optional<Operation> found = catalog.find(method);
 		if (found.isEmpty()) {
 			return error(id, METHOD_NOT_FOUND, "Unknown operation: " + method, null, null);
