@@ -154,6 +154,38 @@ public class ScanOpsTest extends AbstractGhidraHeadlessIntegrationTest {
 		assertFalse(scan.isAlive());
 	}
 
+	@Test
+	public void scanRecordsTheRevisionItFinishedAtAndFlagsAChangeDuringIt() throws Exception {
+		ProgramHandle handle = engine.core().services().workspace().get(programId);
+		java.util.concurrent.atomic.AtomicReference<JsonObject> result =
+			new java.util.concurrent.atomic.AtomicReference<>();
+		Thread scan;
+		long edited;
+		synchronized (handle) {
+			scan = new Thread(() -> result.set(engine.client("scan.run",
+				params("programId", programId)).getAsJsonObject()), "test-scan");
+			scan.start();
+			waitUntilBlocked(scan);
+			String entry = handle.program().getMinAddress().toString();
+			engine.desktop("comment.set", params("programId", programId, "address", entry,
+				"kind", "eol", "text", "edited during the scan", "expectedRevision",
+				engine.revision(programId)));
+			edited = engine.revision(programId);
+		}
+		scan.join(TimeUnit.SECONDS.toMillis(120));
+		assertFalse(scan.isAlive());
+		assertEquals(edited, result.get().get("revision").getAsLong());
+		assertTrue(result.get().toString(), result.get().get("changedDuringScan").getAsBoolean());
+		JsonObject saved = engine.client("scan.results", params("programId", programId))
+				.getAsJsonObject();
+		assertEquals(edited, saved.get("revision").getAsLong());
+
+		JsonObject quiet = engine.client("scan.run", params("programId", programId))
+				.getAsJsonObject();
+		assertEquals(edited, quiet.get("revision").getAsLong());
+		assertFalse(quiet.get("changedDuringScan").getAsBoolean());
+	}
+
 	static void waitUntilBlocked(Thread thread) throws InterruptedException {
 		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
 		while (thread.getState() != Thread.State.BLOCKED) {

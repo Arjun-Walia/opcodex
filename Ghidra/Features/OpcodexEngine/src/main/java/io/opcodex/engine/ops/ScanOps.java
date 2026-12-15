@@ -182,12 +182,17 @@ final class ScanOps {
 			int timeoutSec, Journal journal, ScanStore store, String actor, TaskMonitor monitor)
 			throws RpcException, ghidra.util.exception.CancelledException {
 		Program program = handle.program();
-		long revision = handle.revision();
+		long startRevision = handle.revision();
 		DecompilerPool pool = DecompilerPool.of(handle);
 		Scanner.Result result = new Scanner(rules).scan(program, scope,
 			function -> pool.decompile(function, timeoutSec).getHighFunction(), monitor);
+		// Findings describe the program as it was when the scan finished; flag the scan if the
+		// program changed while it ran, since earlier functions may have been scanned before it.
+		long revision = handle.revision();
+		JsonObject stats = stats(result, scope);
+		stats.addProperty("changedDuringScan", revision != startRevision);
 		ScanStore.Saved saved = new ScanStore.Saved(JournalEntry.newId(), handle.id(), revision,
-			JournalEntry.now(), ruleVersions(rules), result.findings(), stats(result, scope));
+			JournalEntry.now(), ruleVersions(rules), result.findings(), stats);
 		try {
 			store.save(saved);
 		}
