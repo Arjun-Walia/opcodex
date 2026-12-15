@@ -126,6 +126,18 @@ final class ScanPrograms {
 		});
 	}
 
+	/** warn(fmt, ...) takes its format first: a constant format with a data argument is fine. */
+	void warnCalls() throws Exception {
+		long warn = stub("warn", 2);
+		long message = string("cannot open %s");
+		function("warns", a -> {
+			seq(a, PUSH_RBX, MOV_RBX_RDI);
+			a.lea("rdi", message);
+			seq(a, MOV_RSI_RBX).call(warn);
+			return seq(a, MOV_RDI_RBX).call(warn).raw(POP_RBX).ret();
+		});
+	}
+
 	void allocations() throws Exception {
 		long malloc = stub("malloc", 1);
 		function("alloc_unchecked", a -> {

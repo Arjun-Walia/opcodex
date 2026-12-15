@@ -73,6 +73,14 @@ public class ScanRulesTest extends AbstractGhidraHeadlessIntegrationTest {
 	}
 
 	@Test
+	public void warnTakesItsFormatFirstSoAConstantFormatWithDataIsFine() throws Exception {
+		programs.warnCalls();
+		List<Finding> findings = scan("OPX002");
+		assertEquals(findings.toString(), List.of("warn"), callees(findings));
+		assertEquals(0, findings.get(0).evidence().get("argument").getAsInt());
+	}
+
+	@Test
 	public void allocationSizesFromUncheckedMultiplicationAreFound() throws Exception {
 		programs.allocations();
 		List<Finding> findings = scan("OPX003");
