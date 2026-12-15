@@ -23,26 +23,31 @@ export function SearchView() {
   const [utf16, setUtf16] = useState(false);
   const [hits, setHits] = useState<SearchHit[]>(kept?.hits ?? []);
   const [status, setStatus] = useState<Status>(kept?.status ?? { state: 'idle' });
-  const stop = useRef(false);
+  /** The running search; starting another or leaving the view stops it. */
+  const current = useRef<{ stopped: boolean } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({ count: hits.length, getScrollElement: () => scroller.current, estimateSize: () => ROW, overscan: 20 });
 
   async function start(m: SearchMode = mode, q: string = query) {
     const request = searchRequest(m, q, { caseSensitive, utf16 });
     if ('error' in request) return setStatus({ state: 'error', message: request.error });
-    stop.current = false;
+    if (current.current) current.current.stopped = true;
+    const me = { stopped: false };
+    current.current = me;
     setHits([]);
     setStatus({ state: 'running' });
     try {
       const run = await runSearch(
         (cursor) => call<SearchPage>(request.method, { ...request.params, programId: session.programId, limit: 500, ...(cursor ? { cursor } : {}) }),
-        setHits,
-        () => stop.current,
+        (found) => current.current === me && setHits(found),
+        () => me.stopped,
       );
+      if (current.current !== me) return;
       const done: Status = { state: 'done', complete: run.complete };
       setStatus(done);
       last.set(session.programId ?? '', { mode: m, query: q, hits: run.hits, status: done });
     } catch (e) {
+      if (current.current !== me) return;
       setStatus({ state: 'error', message: e instanceof EngineError || e instanceof Error ? e.message : 'Search failed.' });
     }
   }
@@ -61,7 +66,8 @@ export function SearchView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestId]);
 
-  useEffect(() => () => void (stop.current = true), []);
+  const stopSearch = () => void (current.current && (current.current.stopped = true));
+  useEffect(() => stopSearch, []);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -94,7 +100,7 @@ export function SearchView() {
           </label>
         )}
         {status.state === 'running' ? (
-          <button type="button" className="button" onClick={() => (stop.current = true)}>
+          <button type="button" className="button" onClick={stopSearch}>
             <Square size={13} /> Stop
           </button>
         ) : (

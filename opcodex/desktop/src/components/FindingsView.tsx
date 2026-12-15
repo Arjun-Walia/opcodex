@@ -1,5 +1,5 @@
 // Copyright 2026 Opcodex contributors. SPDX-License-Identifier: Apache-2.0
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownRight, Download, FileText, Loader2, Play, Search } from 'lucide-react';
 import { call, EngineError } from '../engine/client';
 import type { Job, ReportFile, ScanFinding, ScanPage } from '../engine/types';
@@ -33,8 +33,10 @@ async function loadAll(programId: string): Promise<{ page: ScanPage; items: Scan
   return first ? { page: first, items } : null;
 }
 
-async function waitFor(jobId: string, onProgress: (job: Job) => void): Promise<Job> {
+/** Polls a job until it ends, or returns undefined once `wanted()` turns false (view closed or program changed). */
+async function waitFor(jobId: string, onProgress: (job: Job) => void, wanted: () => boolean): Promise<Job | undefined> {
   for (;;) {
+    if (!wanted()) return undefined;
     const job = await call<Job>('job.get', { jobId });
     if (job.state !== 'running') return job;
     onProgress(job);
@@ -47,10 +49,16 @@ function useScan(programId: string | undefined, revision: number) {
   const [state, setState] = useState<'loading' | 'idle' | 'running'>('loading');
   const [progress, setProgress] = useState<string>();
   const [error, setError] = useState<string>();
+  /** The program on screen; work started for another one is ignored when it ends. */
+  const shown = useRef(programId);
 
-  const reload = useCallback(async () => {
-    if (!programId) return;
-    setScan(await loadAll(programId));
+  useEffect(() => {
+    shown.current = programId;
+    setScan(null);
+    setError(undefined);
+    return () => {
+      shown.current = undefined;
+    };
   }, [programId]);
 
   useEffect(() => {
@@ -69,18 +77,23 @@ function useScan(programId: string | undefined, revision: number) {
 
   async function run() {
     if (!programId) return;
+    const stillShown = () => shown.current === programId;
     setState('running');
     setError(undefined);
     try {
       const started = await call<{ jobId: string }>('scan.run', { programId, background: true });
-      const job = await waitFor(started.jobId, (j) => setProgress(j.message));
+      const job = await waitFor(started.jobId, (j) => stillShown() && setProgress(j.message), stillShown);
+      if (!job || !stillShown()) return;
       if (job.state === 'failed') throw new Error(job.message || 'The scan failed.');
-      await reload();
+      const loaded = await loadAll(programId);
+      if (stillShown()) setScan(loaded);
     } catch (e) {
-      setError(message(e, 'The scan failed.'));
+      if (stillShown()) setError(message(e, 'The scan failed.'));
     } finally {
-      setProgress(undefined);
-      setState('idle');
+      if (stillShown()) {
+        setProgress(undefined);
+        setState('idle');
+      }
     }
   }
 

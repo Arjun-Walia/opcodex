@@ -78,6 +78,24 @@ describe('SearchView', () => {
     expect(session.openAddress).toHaveBeenCalledWith('00401000');
   });
 
+  it('a newer search replaces an older one that is still running', async () => {
+    let releaseOld: () => void = () => undefined;
+    replies['search.text'] = (p: { query: string }) =>
+      p.query === 'old'
+        ? new Promise((resolve) => (releaseOld = () => resolve({ items: [{ address: '1', text: 'old_hit', kind: 'function' }] })))
+        : { items: [{ address: '2', text: 'new_hit', kind: 'function' }] };
+    render(<SearchView />);
+    fireEvent.change(screen.getByLabelText('Search for'), { target: { value: 'old' } });
+    fireEvent.submit(screen.getByRole('search'));
+    fireEvent.change(screen.getByLabelText('Search for'), { target: { value: 'new' } });
+    fireEvent.submit(screen.getByRole('search'));
+    await screen.findByText('new_hit', { selector: '.string-value' });
+    releaseOld();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText('old_hit', { selector: '.string-value' })).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('1 found');
+  });
+
   it('checks a byte pattern before searching', async () => {
     render(<SearchView />);
     fireEvent.change(screen.getByLabelText('Search in'), { target: { value: 'bytes' } });

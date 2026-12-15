@@ -124,10 +124,10 @@ export function CommandPalette({ onClose, onHome, onOpenProgram, onOpenProject, 
                 <ShieldAlert size={15} /> Findings <span className="hint">Alt F</span>
               </Command.Item>
               <Command.Item onSelect={() => run(() => session.setTab('graph'))}>
-                <GitBranch size={15} /> Graph <span className="hint">Alt 7</span>
+                <GitBranch size={15} /> Graph <span className="hint">Alt 6</span>
               </Command.Item>
               <Command.Item onSelect={() => run(() => session.setTab('debug'))}>
-                <Bug size={15} /> Debug <span className="hint">Alt 8</span>
+                <Bug size={15} /> Debug <span className="hint">Alt 7</span>
               </Command.Item>
               <Command.Item onSelect={() => run(() => session.setTab('symbols'))}>
                 <ListTree size={15} /> Symbols, imports and exports <span className="hint">Alt 8</span>
