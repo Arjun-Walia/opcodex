@@ -11,7 +11,7 @@ const SUPPORTED_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"]
 
 /// Operations agents never get: they change policy, need a person at a terminal, or would close
 /// the project other people and agents are using.
-const HIDDEN: [&str; 3] = ["policy.requestChange", "policy.confirmChange", "project.close"];
+const HIDDEN: [&str; 1] = ["project.close"];
 
 const INSTRUCTIONS: &str = "Opcodex analyses binaries. Start with program_list (or project_open, \
 then program_import and program_analyze), then program_functions_list, code_decompile and \
@@ -45,7 +45,10 @@ pub fn tools(catalog: &Value) -> Vec<Value> {
         .map(|ops| {
             ops.iter()
                 .filter(|op| op["class"] != "system")
-                .filter(|op| !HIDDEN.contains(&op["name"].as_str().unwrap_or("")))
+                .filter(|op| {
+                    let name = op["name"].as_str().unwrap_or("");
+                    !HIDDEN.contains(&name) && !crate::catalog::is_terminal_only(name)
+                })
                 .map(|op| {
                     let class = op["class"].as_str().unwrap_or("read");
                     json!({

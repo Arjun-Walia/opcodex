@@ -121,8 +121,7 @@ impl Utf8Carry {
             Err(_) => return String::from_utf8_lossy(&std::mem::take(&mut self.pending)).into_owned(),
         };
         let rest = self.pending.split_off(valid);
-        let text = String::from_utf8(std::mem::replace(&mut self.pending, rest)).unwrap_or_default();
-        text
+        String::from_utf8(std::mem::replace(&mut self.pending, rest)).unwrap_or_default()
     }
 
     pub fn finish(&mut self) -> String {

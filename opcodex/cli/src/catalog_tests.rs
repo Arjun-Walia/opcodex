@@ -87,12 +87,78 @@ fn an_operation_with_its_own_format_parameter_keeps_it() {
 }
 
 #[test]
-fn listing_leaves_out_terminal_only_policy_operations() {
+fn commands_leave_out_terminal_only_and_desktop_only_operations() {
     let catalog = json!([
-        {"name": "program.list", "class": "read"},
-        {"name": "policy.requestChange", "class": "read"},
-        {"name": "policy.confirmChange", "class": "read"}
+        {"name": "program.list", "class": "read", "description": "Lists programs."},
+        {"name": "policy.get", "class": "read", "description": "Shows the policy."},
+        {"name": "policy.requestChange", "class": "read", "description": "Starts a change."},
+        {"name": "policy.confirmChange", "class": "read", "description": "Completes a change."},
+        {"name": "policy.set", "class": "system", "description": "Desktop only."},
+        {"name": "project.close", "class": "write", "description": "Closes the project."}
     ]);
-    let names: Vec<&str> = listed(&catalog).iter().filter_map(|op| op["name"].as_str()).collect();
-    assert_eq!(vec!["program.list"], names);
+    let listed = commands(&catalog);
+    assert!(listed.contains("program.list"), "{listed}");
+    assert!(listed.contains("policy.get"), "{listed}");
+    assert!(listed.contains("project.close"), "{listed}");
+    for hidden in ["policy.requestChange", "policy.confirmChange", "policy.set"] {
+        assert!(!listed.contains(hidden), "{hidden} listed:\n{listed}");
+    }
+    assert_eq!(3, listed.lines().count(), "{listed}");
+}
+
+#[test]
+fn terminal_only_operations_stay_findable() {
+    let catalog = json!([{"name": "policy.requestChange", "class": "read"}]);
+    assert!(find(&catalog, "policy.requestChange").is_some());
+    assert!(is_terminal_only("policy.confirmChange"));
+    assert!(!is_terminal_only("policy.get"));
+}
+
+fn debug_start_op() -> Value {
+    json!({
+        "name": "debug.start",
+        "class": "read",
+        "params": {
+            "type": "object",
+            "properties": {
+                "programId": {"type": "string"},
+                "address": {"type": "string"},
+                "registers": {"description": "Starting register values, for example {\"RDI\": \"5\"}."}
+            },
+            "required": ["programId", "address"]
+        }
+    })
+}
+
+#[test]
+fn registers_take_name_equals_value_pairs() {
+    let params = parse_params(&debug_start_op(), &args(&["--registers", "RAX=1,rcx=0x10, RDI = -2"])).unwrap();
+    assert_eq!(json!({"RAX": "1", "rcx": "0x10", "RDI": "-2"}), params["registers"]);
+}
+
+#[test]
+fn registers_also_take_a_json_object() {
+    let params = parse_params(&debug_start_op(), &args(&["--registers", "{\"RSI\": \"0x10\"}"])).unwrap();
+    assert_eq!(json!({"RSI": "0x10"}), params["registers"]);
+}
+
+#[test]
+fn a_register_without_a_value_is_rejected() {
+    let error = parse_params(&debug_start_op(), &args(&["--registers", "RAX"])).unwrap_err().to_string();
+    assert!(error.contains("NAME=VALUE"), "{error}");
+    let error = parse_params(&debug_start_op(), &args(&["--registers", "RAX=,RBX=1"])).unwrap_err().to_string();
+    assert!(error.contains("RAX"), "{error}");
+}
+
+#[test]
+fn untyped_parameters_still_take_plain_text() {
+    let op = json!({"name": "x.y", "params": {"type": "object", "properties": {"note": {"description": "Any."}}}});
+    let params = parse_params(&op, &args(&["--note", "hello"])).unwrap();
+    assert_eq!(json!("hello"), params["note"]);
+}
+
+#[test]
+fn help_shows_how_to_give_registers() {
+    let text = help(&debug_start_op());
+    assert!(text.contains("--registers") && text.contains("NAME=VALUE,..."), "{text}");
 }
