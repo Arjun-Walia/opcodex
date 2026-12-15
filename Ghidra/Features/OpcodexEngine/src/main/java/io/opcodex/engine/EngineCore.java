@@ -2,9 +2,11 @@
 package io.opcodex.engine;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
-import com.google.gson.JsonObject;
+import com.google.gson.*;
 
 import ghidra.GhidraApplicationLayout;
 import ghidra.framework.Application;
@@ -23,6 +25,10 @@ import io.opcodex.engine.workspace.Workspace;
 public final class EngineCore implements AutoCloseable {
 
 	private static final int PREVIEW_CHARS = 300;
+	private static final String REDACTED = "[redacted]";
+	/** Parameter names whose string values are never shown in an approval preview. */
+	private static final Set<String> SECRET_KEYS = Set.of("apikey", "api_key", "token", "secret",
+		"password", "authorization", "key");
 
 	private static final class Services implements EngineServices {
 		private final Catalog catalog = new Catalog();
@@ -128,8 +134,28 @@ public final class EngineCore implements AutoCloseable {
 		JsonObject shown = params.deepCopy();
 		shown.remove("expectedRevision");
 		shown.remove("bytesBase64");
-		String text = op.name() + " " + shown;
+		String text = op.name() + " " + redact(shown);
 		return text.length() <= PREVIEW_CHARS ? text : text.substring(0, PREVIEW_CHARS) + "…";
+	}
+
+	/** A copy with the string values of secret-looking keys replaced, at any depth. */
+	static JsonElement redact(JsonElement value) {
+		if (value.isJsonArray()) {
+			JsonArray out = new JsonArray();
+			value.getAsJsonArray().forEach(item -> out.add(redact(item)));
+			return out;
+		}
+		if (!value.isJsonObject()) {
+			return value;
+		}
+		JsonObject out = new JsonObject();
+		for (Map.Entry<String, JsonElement> entry : value.getAsJsonObject().entrySet()) {
+			JsonElement item = entry.getValue();
+			boolean secret = SECRET_KEYS.contains(entry.getKey().toLowerCase(Locale.ROOT)) &&
+				item.isJsonPrimitive() && item.getAsJsonPrimitive().isString();
+			out.add(entry.getKey(), secret ? new JsonPrimitive(REDACTED) : redact(item));
+		}
+		return out;
 	}
 
 	public Dispatcher dispatcher() {
