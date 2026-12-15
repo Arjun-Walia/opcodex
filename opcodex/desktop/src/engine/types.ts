@@ -138,3 +138,32 @@ export type DebugState = {
   breakpoints: string[];
   events: string[];
 };
+
+export type Severity = 'high' | 'medium' | 'low';
+
+/** One result of scan.run, as scan.results returns it. */
+export interface ScanFinding {
+  ruleId: string;
+  severity: Severity;
+  confidence: Severity;
+  function?: string;
+  functionEntry?: string;
+  address: string;
+  message: string;
+  evidence: Record<string, unknown>;
+}
+
+export interface ScanPage extends Page<ScanFinding> {
+  scanId: string;
+  revision: number;
+  time: string;
+  total: number;
+  counts: Record<Severity, number>;
+}
+
+export interface ReportFile {
+  format: 'markdown' | 'html';
+  mediaType: string;
+  fileName: string;
+  content: string;
+}

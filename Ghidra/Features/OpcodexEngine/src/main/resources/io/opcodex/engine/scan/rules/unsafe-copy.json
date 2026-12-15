@@ -1,0 +1,17 @@
+{
+  "id": "OPX004",
+  "name": "unsafe-copy-size",
+  "version": 1,
+  "kind": "copy-size",
+  "severity": "medium",
+  "confidence": "medium",
+  "cwe": "CWE-120",
+  "shortDescription": "Memory copy with a size that isn't a constant",
+  "fullDescription": "The number of bytes copied is computed at run time. If it can exceed the destination's size, the copy overflows it. Copies whose size is compared first are reported with low confidence.",
+  "help": "Make sure the size can't exceed the destination buffer, for example with a bounds check against its size.",
+  "calls": [
+    { "names": ["memcpy", "memmove", "wmemcpy", "wmemmove", "RtlCopyMemory", "RtlMoveMemory", "CopyMemory", "MoveMemory", "__builtin_memcpy"], "sizeArg": 2 },
+    { "names": ["strncpy", "wcsncpy", "strncat", "wcsncat", "lstrcpynA", "lstrcpynW"], "sizeArg": 2 },
+    { "names": ["bcopy"], "sizeArg": 2 }
+  ]
+}

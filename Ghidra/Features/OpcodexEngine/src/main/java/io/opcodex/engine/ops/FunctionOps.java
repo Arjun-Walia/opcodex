@@ -29,6 +29,7 @@ final class FunctionOps {
 		JsonObject getParams = programParam();
 		Schemas.property(getParams, "address",
 			Schemas.string("Any address inside the function."), true);
+		JsonObject callParams = Paging.addTo(getParams.deepCopy());
 
 		return List.of(
 			new Operation("program.functions.list",
@@ -37,12 +38,53 @@ final class FunctionOps {
 				(ctx, params) -> list(services, params)),
 			new Operation("function.get",
 				"Describes the function containing an address: signature, body, callers and " +
-					"callees.",
+					"callees (the first 200 of each; function.callers and function.callees page " +
+					"through all).",
 				OperationClass.READ, getParams, Schemas.any("Function details."),
 				(ctx, params) -> {
 					Program program = program(services, params);
 					return describe(containing(program, params));
-				}));
+				}),
+			new Operation("function.callers",
+				"Lists the functions that call the function containing an address, a page at a " +
+					"time, in address order.",
+				OperationClass.READ, callParams, Schemas.any("A page of functions."),
+				(ctx, params) -> calls(services, params, true)),
+			new Operation("function.callees",
+				"Lists the functions called by the function containing an address, a page at a " +
+					"time, in address order.",
+				OperationClass.READ, callParams.deepCopy(), Schemas.any("A page of functions."),
+				(ctx, params) -> calls(services, params, false)));
+	}
+
+	/** Callers or callees listed inline by function.get; more are paged by function.callers. */
+	static final int INLINE_CALLS = 200;
+
+	private static JsonObject calls(EngineServices services, JsonObject params, boolean callers)
+			throws RpcException {
+		Function function = containing(program(services, params), params);
+		List<Function> all = sorted(callers ? function.getCallingFunctions(TaskMonitor.DUMMY)
+				: function.getCalledFunctions(TaskMonitor.DUMMY));
+		int start = 0;
+		String cursor = Params.string(params, "cursor");
+		if (cursor != null) {
+			try {
+				start = Integer.parseUnsignedInt(cursor);
+			}
+			catch (NumberFormatException e) {
+				throw new RpcException(ErrorCode.INVALID_PARAMS,
+					"cursor must be the nextCursor of a previous page.");
+			}
+		}
+		int end = Math.min(all.size(), start + Paging.limit(params));
+		JsonArray items = refs(all.subList(Math.min(start, end), end));
+		return Paging.page(items, end < all.size() ? Integer.toString(end) : null);
+	}
+
+	private static List<Function> sorted(java.util.Set<Function> functions) {
+		return functions.stream()
+				.sorted((a, b) -> a.getEntryPoint().compareTo(b.getEntryPoint()))
+				.toList();
 	}
 
 	static JsonObject programParam() {
@@ -122,21 +164,23 @@ final class FunctionOps {
 			body.add(r);
 		}
 		out.add("body", body);
-		out.add("callers", refs(function.getCallingFunctions(TaskMonitor.DUMMY)));
-		out.add("callees", refs(function.getCalledFunctions(TaskMonitor.DUMMY)));
+		List<Function> callers = sorted(function.getCallingFunctions(TaskMonitor.DUMMY));
+		List<Function> callees = sorted(function.getCalledFunctions(TaskMonitor.DUMMY));
+		out.add("callers", refs(callers.subList(0, Math.min(INLINE_CALLS, callers.size()))));
+		out.add("callees", refs(callees.subList(0, Math.min(INLINE_CALLS, callees.size()))));
+		out.addProperty("callerCount", callers.size());
+		out.addProperty("calleeCount", callees.size());
 		return out;
 	}
 
-	private static JsonArray refs(java.util.Set<Function> functions) {
+	private static JsonArray refs(List<Function> functions) {
 		JsonArray out = new JsonArray();
-		functions.stream()
-				.sorted((a, b) -> a.getEntryPoint().compareTo(b.getEntryPoint()))
-				.forEach(f -> {
-					JsonObject ref = new JsonObject();
-					ref.addProperty("entry", f.getEntryPoint().toString());
-					ref.addProperty("name", f.getName(true));
-					out.add(ref);
-				});
+		for (Function f : functions) {
+			JsonObject ref = new JsonObject();
+			ref.addProperty("entry", f.getEntryPoint().toString());
+			ref.addProperty("name", f.getName(true));
+			out.add(ref);
+		}
 		return out;
 	}
 }

@@ -55,4 +55,17 @@ public class CatalogTest {
 		assertTrue(catalog.find("code.decompile").isPresent());
 		assertFalse(catalog.find("code.missing").isPresent());
 	}
+
+	@Test
+	public void unlistedOperationsAreCallableButNotDescribed() {
+		Catalog catalog = new Catalog();
+		catalog.register(op("program.list", OperationClass.READ));
+		catalog.register(op("policy.requestChange", OperationClass.READ).unlisted());
+
+		JsonArray described = catalog.describe();
+		assertEquals(1, described.size());
+		assertEquals("program.list", described.get(0).getAsJsonObject().get("name").getAsString());
+		assertTrue(catalog.find("policy.requestChange").isPresent());
+		assertFalse(catalog.find("policy.requestChange").get().listed());
+	}
 }

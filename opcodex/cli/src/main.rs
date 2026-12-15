@@ -159,8 +159,7 @@ fn run_operation(global: &Global, command: &str, args: &[String]) -> Result<()> 
     let mut client = connect(global)?;
     let catalog = client.call("catalog.list", json!({}))?;
     if command == "commands" {
-        let ops = catalog.as_array().cloned().unwrap_or_default();
-        for op in ops {
+        for op in catalog::listed(&catalog) {
             println!(
                 "{:<26} {:<6} {}",
                 op["name"].as_str().unwrap_or(""),

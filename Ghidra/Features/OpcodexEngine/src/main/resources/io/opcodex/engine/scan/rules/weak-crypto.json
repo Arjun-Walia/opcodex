@@ -1,0 +1,23 @@
+{
+  "id": "OPX006",
+  "name": "weak-crypto-constants",
+  "version": 1,
+  "kind": "crypto-constants",
+  "severity": "low",
+  "confidence": "medium",
+  "cwe": "CWE-327",
+  "shortDescription": "Constants of a weak or broken cryptographic algorithm",
+  "fullDescription": "The code or data contains constants of MD5, SHA-1, DES or RC4. These algorithms are broken for most security uses.",
+  "help": "Use SHA-256 or better for hashing and AES-GCM or ChaCha20-Poly1305 for encryption, unless the algorithm is only used for compatibility.",
+  "scalarGroups": [
+    { "algorithm": "MD5", "values": ["0xd76aa478", "0xe8c7b756", "0x242070db", "0xc1bdceee", "0xf57c0faf"], "minMatches": 2 },
+    { "algorithm": "SHA-1", "values": ["0x5a827999", "0x6ed9eba1", "0x8f1bbcdc", "0xca62c1d6"], "minMatches": 3 },
+    { "algorithm": "MD5 or SHA-1", "values": ["0x67452301", "0xefcdab89", "0x98badcfe", "0x10325476"], "minMatches": 4 }
+  ],
+  "tables": [
+    { "algorithm": "MD5", "description": "MD5 round constants table", "hex": "78a46ad756b7c7e8db702024eecebdc1" },
+    { "algorithm": "DES", "description": "DES S-box 1", "hex": "0e040d01020f0b08030a060c05090007" },
+    { "algorithm": "DES", "description": "DES initial permutation table", "hex": "3a322a221a120a023c342c241c140c04" },
+    { "algorithm": "RC4", "description": "RC4 key-schedule identity table followed by a key loop", "hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f" , "confidence": "low" }
+  ]
+}

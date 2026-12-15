@@ -4,7 +4,7 @@ import { call, EngineError } from '../engine/client';
 import type { Job, ProgramEntry } from '../engine/types';
 import { addRecent, loadRecent, saveRecent, type RecentProject } from '../lib/recent';
 
-export type Tab = 'overview' | 'decompile' | 'disassembly' | 'hex' | 'strings' | 'graph' | 'debug';
+export type Tab = 'overview' | 'decompile' | 'disassembly' | 'hex' | 'strings' | 'findings' | 'graph' | 'debug';
 
 /** Views that follow navigation instead of switching to Code. */
 const STAYS: Tab[] = ['disassembly', 'graph', 'debug'];
@@ -127,12 +127,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [patch],
   );
 
+  /** Every program in the open project; program.list returns pages. */
+  const listPrograms = useCallback(async (): Promise<ProgramEntry[]> => {
+    const all: ProgramEntry[] = [];
+    let cursor: string | undefined;
+    do {
+      const page: { items: ProgramEntry[]; nextCursor?: string } = await call('program.list', {
+        limit: 1000,
+        ...(cursor ? { cursor } : {}),
+      });
+      all.push(...page.items);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return all;
+  }, []);
+
   const openProject = useCallback(
     async (dir: string, name: string) => {
       patch({ error: undefined, activity: { title: `Opening ${name}`, detail: 'Loading the project' } });
       try {
         await call('project.open', { dir, name });
-        const programs = await call<ProgramEntry[]>('program.list');
+        const programs = await listPrograms();
         patch({ project: { dir, name } });
         remember(dir, name, programs[0]?.name);
         showProgram(programs);
@@ -140,7 +155,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         patch({ activity: undefined, error: message(e) });
       }
     },
-    [patch, remember, showProgram],
+    [patch, remember, showProgram, listPrograms],
   );
 
   const openSource = useCallback(
@@ -168,14 +183,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         });
         const job = await waitForJob(started.jobId, `Analysing ${file}`);
         if (job.state === 'failed') throw new Error(job.message || 'Analysis failed.');
-        const programs = await call<ProgramEntry[]>('program.list');
+        const programs = await listPrograms();
         remember(dir, name, file);
         showProgram(programs, imported.programId);
       } catch (e) {
         patch({ activity: undefined, error: message(e) });
       }
     },
-    [patch, remember, showProgram, waitForJob],
+    [patch, remember, showProgram, waitForJob, listPrograms],
   );
 
   const openBinary = useCallback((path: string) => openSource(baseName(path), { path }), [openSource]);

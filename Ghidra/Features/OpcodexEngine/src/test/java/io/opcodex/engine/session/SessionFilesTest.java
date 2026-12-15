@@ -3,6 +3,8 @@ package io.opcodex.engine.session;
 
 import static org.junit.Assert.*;
 
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.nio.file.attribute.*;
@@ -48,6 +50,91 @@ public class SessionFilesTest {
 			for (AclEntry entry : entries) {
 				assertEquals(owner, entry.principal());
 			}
+		}
+	}
+
+	private static long deadPid() throws Exception {
+		String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+		Process process = new ProcessBuilder(java, "-version").redirectErrorStream(true).start();
+		process.getInputStream().readAllBytes();
+		process.waitFor();
+		return process.pid();
+	}
+
+	private static void writeEngineFile(Path dir, long pid, int port) throws Exception {
+		Files.createDirectories(dir);
+		Files.writeString(dir.resolve(SessionFiles.ENGINE_FILE),
+			"{\"port\":" + port + ",\"pid\":" + pid + "}\n");
+		Files.writeString(dir.resolve(SessionFiles.TOKEN_FILE), "other-token\n");
+	}
+
+	@Test
+	public void deleteKeepsFilesThatAnotherEngineWrote() throws Exception {
+		Path dir = Files.createTempDirectory("opcodex-session");
+		long other = ProcessHandle.current().parent().orElseThrow().pid();
+		writeEngineFile(dir, other, 1);
+		SessionFiles.delete(dir);
+		assertTrue(Files.exists(dir.resolve(SessionFiles.ENGINE_FILE)));
+		assertTrue(Files.exists(dir.resolve(SessionFiles.TOKEN_FILE)));
+	}
+
+	@Test
+	public void deleteRemovesFilesThisProcessWrote() throws Exception {
+		Path dir = Files.createTempDirectory("opcodex-session");
+		SessionFiles.write(dir, "secret-token", 41234, "community", "1.0");
+		SessionFiles.delete(dir);
+		assertFalse(Files.exists(dir.resolve(SessionFiles.ENGINE_FILE)));
+		assertFalse(Files.exists(dir.resolve(SessionFiles.TOKEN_FILE)));
+	}
+
+	@Test
+	public void secondEngineIsRefusedWhileTheFirstServes() throws Exception {
+		Path dir = Files.createTempDirectory("opcodex-session");
+		long other = ProcessHandle.current().parent().orElseThrow().pid();
+		try (ServerSocket listening = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+			writeEngineFile(dir, other, listening.getLocalPort());
+			try {
+				SessionFiles.write(dir, "secret-token", 41234, "community", "1.0");
+				fail("A second engine host must be refused");
+			}
+			catch (SessionFiles.EngineRunningException expected) {
+				assertEquals(other, expected.pid());
+			}
+		}
+		assertEquals("other-token",
+			Files.readString(dir.resolve(SessionFiles.TOKEN_FILE)).trim());
+	}
+
+	@Test
+	public void staleFilesOfAStoppedEngineAreReplaced() throws Exception {
+		Path dir = Files.createTempDirectory("opcodex-session");
+		writeEngineFile(dir, deadPid(), 1);
+		SessionFiles.write(dir, "secret-token", 41234, "community", "1.0");
+		assertEquals("secret-token",
+			Files.readString(dir.resolve(SessionFiles.TOKEN_FILE)).trim());
+	}
+
+	@Test
+	public void aclNamesTheCurrentUserBySidNotByName() throws Exception {
+		Path dir = Files.createTempDirectory("opcodex-session");
+		if (Files.getFileAttributeView(dir, AclFileAttributeView.class) == null ||
+			Files.getFileAttributeView(dir, PosixFileAttributeView.class) != null) {
+			return; // Windows only.
+		}
+		String realName = System.getProperty("user.name");
+		System.setProperty("user.name", "opcodex-no-such-user");
+		try {
+			SessionFiles.write(dir, "secret-token", 41234, "community", "1.0");
+		}
+		finally {
+			System.setProperty("user.name", realName);
+		}
+		UserPrincipal me = dir.getFileSystem()
+				.getUserPrincipalLookupService()
+				.lookupPrincipalByName(realName);
+		for (AclEntry entry : Files.getFileAttributeView(dir.resolve(SessionFiles.TOKEN_FILE),
+			AclFileAttributeView.class).getAcl()) {
+			assertEquals(me, entry.principal());
 		}
 	}
 }

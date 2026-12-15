@@ -2,6 +2,7 @@
 package io.opcodex.engine.workspace;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -27,6 +28,7 @@ public final class ProgramHandle {
 	private final Map<Class<?>, AutoCloseable> attachments = new ConcurrentHashMap<>();
 	private final long base;
 	private final long modificationAtOpen;
+	private boolean closed;
 
 	ProgramHandle(String id, Program program, long base) {
 		this.id = id;
@@ -59,8 +61,15 @@ public final class ProgramHandle {
 		return base + (program.getModificationNumber() - modificationAtOpen);
 	}
 
-	/** Returns the per-program helper of this type, creating it once. Closed with the program. */
-	public <T extends AutoCloseable> T attachment(Class<T> type, Supplier<T> factory) {
+	/**
+	 * Returns the per-program helper of this type, creating it once. Closed with the program;
+	 * refused with IllegalStateException once the program has closed, so none can leak.
+	 */
+	public synchronized <T extends AutoCloseable> T attachment(Class<T> type,
+			Supplier<T> factory) {
+		if (closed) {
+			throw new IllegalStateException("The program was closed.");
+		}
 		return type.cast(attachments.computeIfAbsent(type, k -> factory.get()));
 	}
 
@@ -81,7 +90,13 @@ public final class ProgramHandle {
 			Thread.currentThread().interrupt();
 			writer.shutdownNow();
 		}
-		for (AutoCloseable attachment : attachments.values()) {
+		List<AutoCloseable> helpers;
+		synchronized (this) {
+			closed = true;
+			helpers = List.copyOf(attachments.values());
+			attachments.clear();
+		}
+		for (AutoCloseable attachment : helpers) {
 			try {
 				attachment.close();
 			}
@@ -89,6 +104,5 @@ public final class ProgramHandle {
 				Msg.warn(this, "Could not close " + attachment.getClass().getSimpleName(), e);
 			}
 		}
-		attachments.clear();
 	}
 }

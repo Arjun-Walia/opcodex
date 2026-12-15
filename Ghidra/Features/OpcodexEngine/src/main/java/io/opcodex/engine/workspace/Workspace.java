@@ -174,20 +174,22 @@ public final class Workspace implements AutoCloseable {
 	}
 
 	/** Returns the open program with this id, opening it from the project if needed. */
-	public synchronized ProgramHandle get(String programId) throws RpcException {
+	public ProgramHandle get(String programId) throws RpcException {
+		return get(programId, false);
+	}
+
+	/**
+	 * Returns the open program with this id, opening it from the project if needed. A program
+	 * saved by an older version opens only when {@code upgrade} is set, since that rewrites it.
+	 */
+	public synchronized ProgramHandle get(String programId, boolean upgrade) throws RpcException {
 		ProgramHandle handle = open.get(programId);
 		if (handle != null) {
 			return handle;
 		}
 		for (DomainFile file : programFiles()) {
 			if (ProgramHandle.idFor(file).equals(programId)) {
-				try {
-					DomainObject object = file.getDomainObject(this, true, false, TaskMonitor.DUMMY);
-					return register((Program) object, file);
-				}
-				catch (Exception e) {
-					throw engineError("Could not open " + file.getName(), e);
-				}
+				return register(ProgramOpener.open(file, this, upgrade), file);
 			}
 		}
 		throw new RpcException(ErrorCode.NOT_FOUND, "No program with id " + programId);

@@ -1,0 +1,11 @@
+{
+  "rules": [
+    "dangerous-api.json",
+    "format-string.json",
+    "alloc-overflow.json",
+    "unsafe-copy.json",
+    "hardcoded-secrets.json",
+    "weak-crypto.json",
+    "unchecked-length.json"
+  ]
+}
