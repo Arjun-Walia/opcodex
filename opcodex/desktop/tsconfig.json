@@ -13,7 +13,11 @@
     "isolatedModules": true,
     "resolveJsonModule": true,
     "noEmit": true,
-    "types": ["vite/client", "node"]
+    "types": ["vite/client", "node"],
+    "paths": {
+      "@opcodex/extensions": ["./src/extensions/index.ts"],
+      "@opcodex/desktop/*": ["./src/*"]
+    }
   },
   "include": ["src", "vite.config.ts", "dev"]
 }
