@@ -87,11 +87,12 @@ final class ListingOps {
 			if (made == null || made.isEmpty()) {
 				throw Changes.invalid("No instruction could be decoded at " + at + ".");
 			}
-			JsonObject target = ListingSnapshot.target(made.getMinAddress(), made.getMaxAddress());
-			JsonArray after = ListingSnapshot.take(program, made.getMinAddress(),
-				made.getMaxAddress());
-			// Disassembly only fills undefined bytes, so every unit outside what it made was
-			// there before, unchanged.
+			// Journal only the ranges it disassembled: following flow can jump far, and the
+			// units between those ranges aren't part of this edit.
+			JsonObject target = ListingSnapshot.target(made);
+			JsonArray after = ListingSnapshot.take(program, made);
+			// Disassembly only fills undefined bytes, so any unit it didn't make was there
+			// before, unchanged.
 			JsonArray before = new JsonArray();
 			int instructions = 0;
 			for (JsonElement unit : after) {

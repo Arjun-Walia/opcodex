@@ -19,18 +19,20 @@ final class ListingSnapshot {
 	/** The largest range one listing edit may cover, so snapshots stay small. */
 	static final long MAX_RANGE = 1 << 20;
 
-	/** Target {start, end}; value: an array of {address, kind, length, type?}. */
+	/**
+	 * Target {start, end}, or {ranges: [{start, end}, ...]} for edits that touch separate
+	 * ranges; value: an array of {address, kind, length, type?}.
+	 */
 	static final Changes.Kind KIND = new Changes.Kind() {
 		@Override
 		public JsonElement snapshot(Program program, JsonObject target) throws RpcException {
-			return take(program, start(program, target), end(program, target));
+			return take(program, addresses(program, target));
 		}
 
 		@Override
 		public void restore(Program program, JsonObject target, JsonElement value)
 				throws Exception {
-			ListingSnapshot.restore(program, start(program, target), end(program, target),
-				value.getAsJsonArray());
+			ListingSnapshot.restore(program, addresses(program, target), value.getAsJsonArray());
 		}
 	};
 
@@ -42,6 +44,29 @@ final class ListingSnapshot {
 		target.addProperty("start", start.toString());
 		target.addProperty("end", end.toString());
 		return target;
+	}
+
+	/** A target covering each range of a set, and nothing between them. */
+	static JsonObject target(AddressSetView set) {
+		JsonArray ranges = new JsonArray();
+		for (AddressRange range : set) {
+			ranges.add(target(range.getMinAddress(), range.getMaxAddress()));
+		}
+		JsonObject target = new JsonObject();
+		target.add("ranges", ranges);
+		return target;
+	}
+
+	/** The addresses a target covers, in either form. */
+	static AddressSetView addresses(Program program, JsonObject target) throws RpcException {
+		if (!target.has("ranges")) {
+			return new AddressSet(start(program, target), end(program, target));
+		}
+		AddressSet set = new AddressSet();
+		for (JsonElement range : target.getAsJsonArray("ranges")) {
+			set.add(start(program, range.getAsJsonObject()), end(program, range.getAsJsonObject()));
+		}
+		return set;
 	}
 
 	static Address start(Program program, JsonObject target) throws RpcException {
@@ -70,8 +95,12 @@ final class ListingSnapshot {
 	}
 
 	static JsonArray take(Program program, Address start, Address end) {
+		return take(program, new AddressSet(start, end));
+	}
+
+	static JsonArray take(Program program, AddressSetView addresses) {
 		JsonArray units = new JsonArray();
-		for (CodeUnit unit : program.getListing().getCodeUnits(new AddressSet(start, end), true)) {
+		for (CodeUnit unit : program.getListing().getCodeUnits(addresses, true)) {
 			JsonObject item = new JsonObject();
 			if (unit instanceof Instruction) {
 				item.addProperty("kind", "instruction");
@@ -95,10 +124,12 @@ final class ListingSnapshot {
 		return snapshot.getAsJsonArray().size();
 	}
 
-	static void restore(Program program, Address start, Address end, JsonArray units)
+	static void restore(Program program, AddressSetView addresses, JsonArray units)
 			throws Exception {
 		Listing listing = program.getListing();
-		listing.clearCodeUnits(start, end, false);
+		for (AddressRange range : addresses) {
+			listing.clearCodeUnits(range.getMinAddress(), range.getMaxAddress(), false);
+		}
 		AddressSet starts = new AddressSet();
 		AddressSet body = new AddressSet();
 		for (JsonElement element : units) {

@@ -68,6 +68,29 @@ public class ListingOpsTest extends AbstractGhidraHeadlessIntegrationTest {
 	}
 
 	@Test
+	public void codeDefineJournalsOnlyWhatItDisassembledAndRevertLeavesTheGapAlone()
+			throws Exception {
+		// jmp 0x10a0 at 0x1020, ret at 0x10a0; a dword at 0x1080 sits between them.
+		builder.setBytes("0x1020", "e9 7b 00 00 00");
+		builder.setBytes("0x10a0", "c3");
+		write("data.define", "address", "0x1080", "type", "dword");
+		JsonObject result = write("code.define", "address", "0x1020");
+		assertEquals(2, result.get("instructions").getAsInt());
+		String entryId = result.get("entryId").getAsString();
+		var entry = engine.core().services().journal().find(entryId).orElseThrow();
+		assertEquals(entry.after().toString(), 2, entry.after().getAsJsonArray().size());
+		assertEquals(entry.before().toString(), 0, entry.before().getAsJsonArray().size());
+
+		// A later edit in the gap isn't part of code.define, so reverting it is no conflict.
+		write("data.define", "address", "0x1040", "type", "dword");
+		revert(entryId);
+		assertNull(program.getListing().getInstructionAt(addr("0x1020")));
+		assertNull(program.getListing().getInstructionAt(addr("0x10a0")));
+		assertTrue(program.getListing().getDataAt(addr("0x1040")).isDefined());
+		assertTrue(program.getListing().getDataAt(addr("0x1080")).isDefined());
+	}
+
+	@Test
 	public void codeDefineOnDataIsConflict() {
 		write("data.define", "address", "0x1000", "type", "dword");
 		JsonObject response = engine.raw(EngineHarness.DESKTOP, null, "code.define",
