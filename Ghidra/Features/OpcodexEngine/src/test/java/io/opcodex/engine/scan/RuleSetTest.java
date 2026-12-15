@@ -62,6 +62,35 @@ public class RuleSetTest {
 		assertEquals("??2@YAPEAX_K@Z", CallSites.normalize("??2@YAPEAX_K@Z"));
 	}
 
+	private static java.util.regex.Pattern credentialAssignment() throws Exception {
+		Rule secrets = RuleSet.builtIn().select(List.of("OPX005")).all().get(0);
+		for (var element : secrets.config().getAsJsonArray("patterns")) {
+			JsonObject pattern = element.getAsJsonObject();
+			if (pattern.get("label").getAsString().equals("credential assignment")) {
+				return java.util.regex.Pattern.compile(pattern.get("regex").getAsString());
+			}
+		}
+		throw new AssertionError("no credential assignment pattern");
+	}
+
+	@Test
+	public void credentialAssignmentIgnoresErrorMessagesAboutPasswords() throws Exception {
+		java.util.regex.Pattern pattern = credentialAssignment();
+		for (String message : List.of("Cannot read password: Permission denied",
+			"secret: Unavailable", "Invalid api_key: missing", "password: %s")) {
+			assertFalse(message, pattern.matcher(message).find());
+		}
+	}
+
+	@Test
+	public void credentialAssignmentFindsAssignedAndQuotedSecrets() throws Exception {
+		java.util.regex.Pattern pattern = credentialAssignment();
+		for (String value : List.of("password=\"hunter2!\"", "password=hunter2secret",
+			"api_key = 'abcdefgh'", "client_secret: \"s3cr3tvalue\"", "pwd: hunter22")) {
+			assertTrue(value, pattern.matcher(value).find());
+		}
+	}
+
 	@Test
 	public void secretsAreRedactedAndEntropyIsMeasured() {
 		String redacted = DataRules.Secrets.redact("AKIAIOSFODNN7EXAMPLE");
