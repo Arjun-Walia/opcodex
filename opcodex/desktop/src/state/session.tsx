@@ -1,10 +1,22 @@
 // Copyright 2026 Opcodex contributors. SPDX-License-Identifier: Apache-2.0
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { call, EngineError } from '../engine/client';
-import type { Job, ProgramEntry } from '../engine/types';
+import type { FunctionDetail, Job, ProgramEntry } from '../engine/types';
+import type { SearchMode } from '../lib/search';
 import { addRecent, loadRecent, saveRecent, type RecentProject } from '../lib/recent';
 
-export type Tab = 'overview' | 'decompile' | 'disassembly' | 'hex' | 'strings' | 'findings' | 'graph' | 'debug';
+export type Tab =
+  | 'overview'
+  | 'decompile'
+  | 'disassembly'
+  | 'hex'
+  | 'strings'
+  | 'graph'
+  | 'debug'
+  | 'symbols'
+  | 'search'
+  | 'types'
+  | 'findings';
 
 /** Views that follow navigation instead of switching to Code. */
 const STAYS: Tab[] = ['disassembly', 'graph', 'debug'];
@@ -30,6 +42,8 @@ interface SessionState {
   back: string[];
   forward: string[];
   revision: number;
+  /** A search asked for from elsewhere (the command palette); the Search view runs it. */
+  searchRequest?: { mode: SearchMode; query: string; id: number };
 }
 
 interface SessionApi extends SessionState {
@@ -47,6 +61,9 @@ interface SessionApi extends SessionState {
   dismissError(): void;
   showError(message: string): void;
   bump(): void;
+  /** Shows an address: its function's code, or the bytes when no function contains it. */
+  openAddress(address: string): Promise<void>;
+  search(mode: SearchMode, query: string): void;
 }
 
 const SessionContext = createContext<SessionApi | null>(null);
@@ -254,6 +271,33 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       dismissError: () => patch({ error: undefined }),
       showError: (error) => patch({ error }),
       bump: () => setState((s) => ({ ...s, revision: s.revision + 1 })),
+      openAddress: async (address) => {
+        const programId = state.programId;
+        try {
+          const fn = await call<FunctionDetail>('function.get', { programId, address });
+          setState((s) => ({
+            ...s,
+            location: fn.entry,
+            back: s.location && s.location !== fn.entry ? [...s.back, s.location].slice(-100) : s.back,
+            forward: [],
+            tab: STAYS.includes(s.tab) ? s.tab : 'decompile',
+          }));
+        } catch (e) {
+          if (!(e instanceof EngineError && e.code === 'NOT_FOUND')) {
+            setState((s) => ({ ...s, error: e instanceof Error ? e.message : 'Could not open that address.' }));
+            return;
+          }
+          setState((s) => ({
+            ...s,
+            location: address,
+            back: s.location ? [...s.back, s.location].slice(-100) : s.back,
+            forward: [],
+            tab: 'hex',
+          }));
+        }
+      },
+      search: (mode, query) =>
+        setState((s) => ({ ...s, tab: 'search', searchRequest: { mode, query, id: (s.searchRequest?.id ?? 0) + 1 } })),
     }),
     [state, openProject, openBinary, openBytes, patch],
   );

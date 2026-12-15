@@ -40,14 +40,20 @@ final class HistoryOps {
 				(ctx, params) -> {
 					String programId = Params.requireString(params, "programId");
 					JournalEntry entry = find(services, Params.requireString(params, "entryId"));
-					if (!entry.programId().equals(programId) ||
-						!EditOps.REVERTIBLE.contains(entry.op())) {
+					if (!entry.programId().equals(programId) || !revertible(entry.op())) {
 						throw new RpcException(ErrorCode.NOT_FOUND,
 							"No revertible change with that id in this program.");
+					}
+					if (Changes.revertible(entry.op())) {
+						return Changes.revert(services, ctx, entry, params);
 					}
 					return EditOps.change(services, ctx, entry.op(), params, entry.target(),
 						orNull(entry.before()), orNull(entry.after()), entry.id());
 				}));
+	}
+
+	static boolean revertible(String op) {
+		return EditOps.REVERTIBLE.contains(op) || Changes.revertible(op);
 	}
 
 	private static JsonElement orNull(JsonElement value) {
@@ -95,7 +101,9 @@ final class HistoryOps {
 		JsonArray items = new JsonArray();
 		int i = start;
 		for (; i < entries.size() && items.size() < limit; i++) {
-			items.add(entries.get(i).toJson());
+			JsonObject item = entries.get(i).toJson();
+			item.addProperty("revertible", revertible(entries.get(i).op()));
+			items.add(item);
 		}
 		String next = i < entries.size() ? entries.get(i - 1).id() : null;
 		return Paging.page(items, next);

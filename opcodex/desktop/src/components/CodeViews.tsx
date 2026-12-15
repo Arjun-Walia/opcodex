@@ -1,12 +1,14 @@
 // Copyright 2026 Opcodex contributors. SPDX-License-Identifier: Apache-2.0
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Binary, Braces, Loader2 } from 'lucide-react';
+import { Binary, Braces, Download, Loader2, Wrench } from 'lucide-react';
 import { call } from '../engine/client';
-import type { Decompiled, Instruction } from '../engine/types';
+import type { DecompileToken, Decompiled, Instruction } from '../engine/types';
 import { classify, toLines } from '../lib/code';
 import { formatHexRows, parseHex } from '../lib/hex';
 import { useEngine, useSession } from '../state/session';
+import { RetypeDialog, type RetypeTarget } from './EditDialogs';
+import { ExportDialog, PatchDialog } from './PatchDialogs';
 
 function Empty({ title, text, icon }: { title: string; text: string; icon: JSX.Element }) {
   return (
@@ -34,6 +36,7 @@ function Loading({ text }: { text: string }) {
 export function DecompileView() {
   const session = useSession();
   const [highlight, setHighlight] = useState<string | null>(null);
+  const [retype, setRetype] = useState<RetypeTarget | null>(null);
   const { data, error, loading } = useEngine<Decompiled>(
     session.location ? 'code.decompile' : null,
     { programId: session.programId, address: session.location },
@@ -71,7 +74,13 @@ export function DecompileView() {
                     if (isCall && t.address) session.goTo(t.address);
                     else if (kind === 'variable' || kind === 'funcName') setHighlight(name);
                   }}
-                  title={isCall ? `Go to ${name}` : undefined}
+                  title={isCall ? `Go to ${name}` : kind === 'variable' ? 'Right-click to retype' : undefined}
+                  onContextMenu={(e) => {
+                    const target = retypeTarget(t, data?.entry);
+                    if (!target) return;
+                    e.preventDefault();
+                    setRetype(target);
+                  }}
                 >
                   {t.text}
                 </span>
@@ -80,12 +89,40 @@ export function DecompileView() {
           </span>
         </div>
       ))}
+      {retype && <RetypeDialog target={retype} onClose={() => setRetype(null)} />}
     </pre>
+  );
+}
+
+/** A decompiler variable token as something to retype: a global by address, else a local by name. */
+export function retypeTarget(token: DecompileToken, entry?: string): RetypeTarget | null {
+  if (classify(token) !== 'variable' || !entry) return null;
+  const name = (token.varName ?? token.text).trim();
+  if (!name) return null;
+  if (token.globalAddress) return { address: token.globalAddress, label: name };
+  return { function: entry, variable: name };
+}
+
+/** Patch and export buttons above the byte and instruction views. */
+function PatchBar({ address }: { address?: string }) {
+  const [open, setOpen] = useState<'patch' | 'export' | null>(null);
+  return (
+    <div className="patch-bar">
+      <button type="button" className="button ghost" onClick={() => setOpen('patch')} title="Patch bytes or an instruction">
+        <Wrench size={13} /> Patch…
+      </button>
+      <button type="button" className="button ghost" onClick={() => setOpen('export')} title="Write the original file with your patches">
+        <Download size={13} /> Export patched file…
+      </button>
+      {open === 'patch' && <PatchDialog address={address} onClose={() => setOpen(null)} />}
+      {open === 'export' && <ExportDialog onClose={() => setOpen(null)} />}
+    </div>
   );
 }
 
 export function DisassemblyView() {
   const session = useSession();
+  const [patchAt, setPatchAt] = useState<string | null>(null);
   const { data, error, loading } = useEngine<{ items: Instruction[] }>(
     session.location ? 'code.disassemble' : null,
     { programId: session.programId, address: session.location, count: 600 },
@@ -98,9 +135,15 @@ export function DisassemblyView() {
   if (loading && !data) return <Loading text="Reading instructions…" />;
   if (error) return <Empty icon={<Binary size={26} />} title="Couldn't disassemble" text={error} />;
   return (
-    <div style={{ padding: '8px 0', userSelect: 'text' }}>
+    <div style={{ padding: '0 0 8px', userSelect: 'text' }}>
+      <PatchBar address={session.location} />
       {data?.items.map((ins) => (
-        <div key={ins.address} className={`asm-row ${ins.address === session.location ? 'is-entry' : ''}`}>
+        <div
+          key={ins.address}
+          className={`asm-row ${ins.address === session.location ? 'is-entry' : ''}`}
+          onDoubleClick={() => setPatchAt(ins.address)}
+          title="Double-click to patch this instruction"
+        >
           <span className="asm-addr">{ins.address}</span>
           <span className="asm-bytes">{ins.bytes.replace(/(..)/g, '$1 ').trim()}</span>
           <span className="asm-mn">{ins.mnemonic.toLowerCase()}</span>
@@ -110,6 +153,7 @@ export function DisassemblyView() {
           </span>
         </div>
       ))}
+      {patchAt && <PatchDialog address={patchAt} onClose={() => setPatchAt(null)} />}
     </div>
   );
 }
@@ -150,6 +194,7 @@ export function HexView({ start }: { start?: string }) {
 
   return (
     <div ref={scroller} style={{ height: '100%', overflow: 'auto' }}>
+      <PatchBar address={address} />
       <div className="hex-row hex-head">
         <span>Address</span>
         <span>00 01 02 03 04 05 06 07  08 09 0a 0b 0c 0d 0e 0f</span>
