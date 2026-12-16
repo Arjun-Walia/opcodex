@@ -14,6 +14,25 @@ from zipfile import ZipFile, ZipInfo
 from opcodex.package_release import ROOT, checked_members, digest, package_release, properties
 
 
+class ReleaseIdentityTests(unittest.TestCase):
+    def test_preview_drafts_only_attach_the_windows_installer_and_sidecars(self):
+        for workflow in ('opcodex.yml', 'opcodex-release.yml'):
+            source = (ROOT / '.github/workflows' / workflow).read_text(encoding='utf-8')
+            self.assertNotIn('}" release-assets/*', source)
+            self.assertIn('if [[ "$PRODUCT_VERSION" == "1.0.0-alpha.3" ]]', source)
+            self.assertIn('installer="release-assets/opcodex_${PRODUCT_VERSION}_win_x86_64_setup.msi"', source)
+            self.assertIn('"$installer" "$installer.sha256" "$installer.json"', source)
+
+    def test_product_and_installer_identity(self):
+        product = properties((ROOT / 'Ghidra/application.properties').read_text())['opcodex.version']
+        config = json.loads((ROOT / 'opcodex/windows-installer.json').read_text())
+        self.assertEqual(config['productVersion'], product)
+        self.assertTrue((ROOT / 'docs/releases' / (product + '.md')).is_file())
+        self.assertIn(product, (ROOT / 'README.md').read_text(encoding='utf-8'))
+        self.assertGreater(tuple(map(int, config['installerVersion'].split('.'))), (0, 1, 14))
+        self.assertNotEqual(product, '1.0.0-alpha.2')
+
+
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()

@@ -6,7 +6,7 @@ A local desktop workbench for reverse engineering.
 
 Verify this ZIP against its SHA-256 file, extract into a fresh directory and run `opcodexRun.bat` on Windows or `./opcodexRun` on Linux/macOS. Portable packages require a supported 64-bit JDK 21 or newer. The native Windows MSI and Linux Debian installers include their own Java runtimes.
 
-Create or open a project, import a program and explore the listing, decompiler, symbols and graphs. New profiles use Opcodex Light; choose Light, Dark or Classic from Edit > Theme > Switch. Toolbars stay on one row; scroll controls reveal commands that do not fit. Hover a command for its name, description and shortcut. Existing keyboard shortcuts and configurable listing/decompiler fonts remain available.
+The Windows MSI opens the new desktop. The portable launchers and Linux installer open the Java workbench. Menus and interface options differ between them. Back up projects before changing previews. See RELEASE_NOTES.md for current release status.
 
 The manifest `opcodex-release.json` records version, platform and source/component provenance. Product settings are separate from other applications' settings. The `OPCODEX_MAXMEM` and `OPCODEX_JAVA_OPTIONS` environment variables configure portable launches.
 
