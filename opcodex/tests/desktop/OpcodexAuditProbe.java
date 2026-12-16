@@ -501,6 +501,10 @@ public final class OpcodexAuditProbe {
         Object properties=type("ghidra.framework.Application").getMethod("getApplicationLayout").invoke(null);
         properties=properties.getClass().getMethod("getApplicationProperties").invoke(properties);
         String revision=(String)type("ghidra.framework.ApplicationProperties").getMethod("getSourceRevision").invoke(properties);
+        Properties packaged = (Properties)properties;
+        String product = Objects.requireNonNull(packaged.getProperty("opcodex.version"));
+        String engine = Objects.requireNonNull(packaged.getProperty("application.version"));
+        if (product.isBlank() || engine.isBlank()) throw new AssertionError("Missing packaged version");
         if (!revision.matches("[0-9a-f]{40}")) throw new AssertionError("Packaged source identity missing: "+revision);
         Object front=type("ghidra.framework.main.AppInfo").getMethod("getFrontEndTool").invoke(null);
         Object infoManager=front.getClass().getMethod("getWindowManager").invoke(front);
@@ -514,8 +518,8 @@ public final class OpcodexAuditProbe {
             new java.awt.event.ActionEvent(project,1001,"Runtime Information"),infoManager);return null; });
         Window version=waitWindow("Runtime Information");
         String versionText=edt(() -> text(version));
-        if (!versionText.contains("Source Revision: "+revision) || !versionText.contains("Opcodex Version: 1.0.0-alpha.2") ||
-            !versionText.contains("Engine Compatibility: 12.1.4")) throw new AssertionError("Incorrect runtime identity: "+versionText);
+        if (!versionText.contains("Source Revision: "+revision) || !versionText.contains("Opcodex Version: "+product) ||
+            !versionText.contains("Engine Compatibility: "+engine)) throw new AssertionError("Incorrect runtime identity: "+versionText);
         shot.take(version,"light/runtime-information.png");
         edt(() -> { version.dispatchEvent(new java.awt.event.WindowEvent(version,java.awt.event.WindowEvent.WINDOW_CLOSING));return null; });
 
@@ -526,7 +530,7 @@ public final class OpcodexAuditProbe {
         Window errorWindow=waitWindow("Opcodex verification");
         edt(() -> { List<JButton> all=new ArrayList<>();buttons(errorWindow,all);all.stream().filter(b -> "Details >>>".equals(b.getText())).findFirst().ifPresent(b -> b.doClick(0));return null; });
         String report=edt(() -> text(errorWindow));
-        if (!report.contains("Opcodex Version: 1.0.0-alpha.2") || !report.contains("Engine Compatibility: 12.1.4") ||
+        if (!report.contains("Opcodex Version: "+product) || !report.contains("Engine Compatibility: "+engine) ||
             !report.contains("Source Revision: "+revision)) throw new AssertionError("Incorrect error-report identity: "+report);
         shot.take(errorWindow,"light/error-details.png");
         edt(() -> { type("docking.DialogComponentProvider").getMethod("close").invoke(error);return null; });

@@ -1,0 +1,213 @@
+/* Copyright 2026 Opcodex contributors. SPDX-License-Identifier: Apache-2.0 */
+/* Symbols, search, data types, and the edit and patch dialogs. */
+
+.compact-select {
+  width: auto;
+  height: 30px;
+  padding-right: 24px;
+}
+
+/* Edit dialogs. */
+.edit-dialog {
+  width: min(560px, 94vw);
+}
+.edit-dialog-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.edit-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  overflow: auto;
+}
+.edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.edit-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+.edit-hint {
+  font-size: 12px;
+  color: var(--text-faint);
+  margin: 0;
+}
+.edit-hint code {
+  font-family: var(--font-code);
+  color: var(--text-muted);
+}
+.edit-error {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--danger);
+}
+.edit-row {
+  display: flex;
+  gap: var(--space-2);
+}
+.edit-row .input {
+  flex: 1;
+}
+.edit-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.edit-textarea {
+  resize: vertical;
+  min-height: 64px;
+  padding: 8px 10px;
+  line-height: 1.5;
+}
+
+/* Patch bar above the byte and instruction views. */
+.patch-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  gap: var(--space-2);
+  padding: 6px 12px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.asm-row {
+  cursor: default;
+}
+
+/* Symbols and search results. */
+.symbol-line {
+  grid-template-columns: 150px minmax(0, 1fr) 110px 90px 20px;
+}
+.symbol-line .fn-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-line {
+  grid-template-columns: 150px minmax(0, 1fr) minmax(0, 220px) 20px;
+}
+.search-line .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-head {
+  flex-wrap: wrap;
+}
+.search-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 16px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* Data types. */
+.types-view {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) 1fr;
+}
+.types-list {
+  border-right: 1px solid var(--border-subtle);
+  min-height: 0;
+}
+.types-list .list-view-head {
+  padding: 8px 12px;
+}
+.type-new {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 12px;
+  color: var(--text-faint);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.type-new .button {
+  height: 26px;
+  padding: 0 8px;
+}
+.type-item {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 6px 14px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.type-item .fn-addr {
+  grid-column: 1 / -1;
+}
+.type-item:hover {
+  background: var(--bg-hover);
+}
+.type-item[aria-selected='true'] {
+  background: var(--accent-soft);
+}
+.types-detail {
+  min-width: 0;
+  overflow: auto;
+}
+.type-detail {
+  padding: var(--space-4);
+}
+.type-detail .panel-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.type-members {
+  width: 100%;
+  margin-top: 14px;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.type-members th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-faint);
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.type-members td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.type-members .mono {
+  font-family: var(--font-code);
+  font-size: 12px;
+}
+.row-tools {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.type-table {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.type-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1.2fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.type-row.with-offset {
+  grid-template-columns: 70px 1.2fr 1fr 1.2fr auto;
+}

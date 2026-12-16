@@ -27,7 +27,15 @@ public final class CommunityOperations implements OperationProvider {
 		all.addAll(HistoryOps.operations(services));
 		all.addAll(GraphOps.operations(services));
 		all.addAll(DebugOps.operations(services));
+		all.addAll(ScanOps.operations(services));
+		all.addAll(ReportOps.operations(services));
 		all.addAll(PluginOps.operations(services));
+		all.addAll(SymbolOps.operations(services));
+		all.addAll(SearchOps.operations(services));
+		all.addAll(TypeOps.operations(services));
+		all.addAll(VariableOps.operations(services));
+		all.addAll(ListingOps.operations(services));
+		all.addAll(PatchOps.operations(services));
 		return all;
 	}
 }

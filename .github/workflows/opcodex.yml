@@ -48,12 +48,20 @@ jobs:
         run: |
           python -m unittest discover -s opcodex/tests -v
           python opcodex/check_ui_coverage.py
-      - name: Fetch pinned engine dependencies (Unix)
-        if: runner.os != 'Windows'
-        run: ./gradlew --no-daemon -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress=true
-      - name: Fetch pinned engine dependencies (Windows)
-        if: runner.os == 'Windows'
-        run: .\gradlew.bat --no-daemon -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress=true
+      - name: Fetch pinned engine dependencies
+        shell: bash
+        run: |
+          wrapper=./gradlew
+          if [[ "$RUNNER_OS" == Windows ]]; then wrapper=./gradlew.bat; fi
+          log="$RUNNER_TEMP/opcodex-fetch.log"
+          for delay in 0 30 90; do
+            sleep "$delay"
+            if "$wrapper" --no-daemon -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress=true 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            grep -Eiq 'status code 429|429 Too Many Requests' "$log" || exit 1
+          done
+          exit 1
       - name: Build native Opcodex package (Unix)
         if: runner.os != 'Windows'
         run: ./gradlew --no-daemon buildOpcodex
@@ -100,7 +108,7 @@ jobs:
         if: runner.os == 'Linux'
         # The whole upstream suite: it runs past 45 minutes on a hosted runner.
         timeout-minutes: 100
-        run: xvfb-run -a ./gradlew --no-daemon unitTestReport
+        run: xvfb-run -a ./gradlew --no-daemon -PopcodexCiTests=true unitTestReport
       - name: Verify upstream test results
         if: runner.os == 'Linux'
         run: python opcodex/check_test_results.py
@@ -193,4 +201,11 @@ jobs:
         run: |
           args=(--draft --title "Opcodex ${PRODUCT_VERSION}" --target "$GITHUB_SHA" --notes-file "docs/releases/${PRODUCT_VERSION}.md")
           if [[ "$PRODUCT_VERSION" == *-* ]]; then args+=(--prerelease); fi
-          gh release create "$RELEASE_TAG" "${args[@]}" release-assets/*
+          # Keep all platform verification above. The alpha.3 draft is Windows-only.
+          installer="release-assets/opcodex_${PRODUCT_VERSION}_win_x86_64_setup.msi"
+          assets=(release-assets/*)
+          if [[ "$PRODUCT_VERSION" == "1.0.0-alpha.3" ]]; then
+            assets=("$installer" "$installer.sha256" "$installer.json")
+            for asset in "${assets[@]}"; do test -s "$asset"; done
+          fi
+          gh release create "$RELEASE_TAG" "${args[@]}" "${assets[@]}"

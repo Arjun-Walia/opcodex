@@ -81,6 +81,11 @@ pub fn new_token() -> Result<String> {
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// How long to wait for a TCP connection to a running engine.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
+/// How long a running engine has to answer its first request before the CLI gives up on it.
+pub const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(5);
+
 const ENGINE_MAIN: &str = "io.opcodex.engine.EngineMain";
 const UTILITY_JAR: &str = "Ghidra/Framework/Utility/lib/Utility.jar";
 
@@ -179,16 +184,21 @@ impl Client {
     }
 
     fn connect_running(actor: &str) -> Result<Option<Client>> {
-        let dir = session_dir();
+        Self::connect_running_in(&session_dir(), actor, DISCOVERY_TIMEOUT)
+    }
+
+    /// Connects to the engine that `dir/engine.json` names, if it is still listening, and checks
+    /// that it answers within `timeout`. A stale file (nothing listening) means no engine.
+    pub fn connect_running_in(dir: &std::path::Path, actor: &str, timeout: Duration) -> Result<Option<Client>> {
         let Ok(info) = std::fs::read_to_string(dir.join("engine.json")) else {
             return Ok(None);
         };
         let info: Value = serde_json::from_str(&info).context("engine.json is damaged")?;
-        let Some(port) = info["port"].as_u64() else {
+        let Some(port) = info["port"].as_u64().and_then(|p| u16::try_from(p).ok()) else {
             return Ok(None);
         };
-        let address = std::net::SocketAddr::from(([127, 0, 0, 1], port as u16));
-        let Ok(stream) = TcpStream::connect_timeout(&address, Duration::from_secs(2)) else {
+        let address = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let Ok(stream) = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT) else {
             return Ok(None); // Stale session file from an engine that has stopped.
         };
         let token = std::fs::read_to_string(dir.join("client.token"))
@@ -196,12 +206,32 @@ impl Client {
             .trim()
             .to_string();
         let writer = stream.try_clone()?;
-        Ok(Some(Client {
+        let mut client = Client {
             link: Link::Tcp { reader: BufReader::new(stream), writer },
             token,
             actor: actor.to_string(),
             next_id: 1,
-        }))
+        };
+        client.probe(timeout).map_err(|error| silent_engine(error, address, dir, timeout))?;
+        Ok(Some(client))
+    }
+
+    /// Asks the engine for its version with a deadline, then lets later calls take as long as
+    /// their operation needs (analysis can run for many minutes).
+    fn probe(&mut self, timeout: Duration) -> Result<()> {
+        // Timeouts belong to each handle on Windows, so set them on the ones calls use.
+        self.set_tcp_timeouts(Some(timeout))?;
+        let outcome = self.call("engine.info", json!({}));
+        self.set_tcp_timeouts(None)?;
+        outcome.map(|_| ())
+    }
+
+    fn set_tcp_timeouts(&self, timeout: Option<Duration>) -> Result<()> {
+        if let Link::Tcp { reader, writer } = &self.link {
+            reader.get_ref().set_read_timeout(timeout)?;
+            writer.set_write_timeout(timeout)?;
+        }
+        Ok(())
     }
 
     fn spawn_stdio(actor: &str) -> Result<Client> {
@@ -270,6 +300,23 @@ impl Client {
             return Ok(response["result"].clone());
         }
     }
+}
+
+/// Explains a probe that timed out; other failures (such as a refused token) pass through.
+fn silent_engine(error: anyhow::Error, address: std::net::SocketAddr, dir: &std::path::Path, timeout: Duration) -> anyhow::Error {
+    let timed_out = error
+        .downcast_ref::<std::io::Error>()
+        .is_some_and(|e| matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut));
+    if !timed_out {
+        return error;
+    }
+    anyhow!(
+        "An engine is listed at {address} (in {}) but it didn't answer within {} seconds. Close \
+         the program using that port, or restart the Opcodex desktop or `opcodex serve`, then try \
+         again.",
+        dir.join("engine.json").display(),
+        timeout.as_secs_f32()
+    )
 }
 
 impl Drop for Client {

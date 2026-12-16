@@ -56,6 +56,8 @@ export interface DecompileToken {
   kind: string;
   address?: string;
   varName?: string;
+  /** Set for global variables: where the global lives. */
+  globalAddress?: string;
 }
 
 export interface Decompiled {
@@ -138,3 +140,67 @@ export type DebugState = {
   breakpoints: string[];
   events: string[];
 };
+
+export type Severity = 'high' | 'medium' | 'low';
+
+/** One result of scan.run, as scan.results returns it. */
+export interface ScanFinding {
+  ruleId: string;
+  severity: Severity;
+  confidence: Severity;
+  function?: string;
+  functionEntry?: string;
+  address: string;
+  message: string;
+  evidence: Record<string, unknown>;
+}
+
+export interface ScanPage extends Page<ScanFinding> {
+  scanId: string;
+  revision: number;
+  time: string;
+  total: number;
+  counts: Record<Severity, number>;
+}
+
+export interface ReportFile {
+  format: 'markdown' | 'html';
+  mediaType: string;
+  fileName: string;
+  content: string;
+}
+
+// symbol.list / program.imports / program.exports
+export interface SymbolEntry {
+  id: number;
+  name: string;
+  fullName: string;
+  type: string;
+  address: string;
+  namespace: string;
+  source: string;
+  primary: boolean;
+  external: boolean;
+}
+export interface ImportEntry {
+  library: string;
+  name: string;
+  originalName?: string;
+  address: string;
+  function: boolean;
+  references: number;
+}
+export interface ExportEntry {
+  address: string;
+  name: string;
+  function: boolean;
+}
+
+// type.list
+export interface TypeSummary {
+  path: string;
+  name: string;
+  category: string;
+  kind: string;
+  length: number;
+}

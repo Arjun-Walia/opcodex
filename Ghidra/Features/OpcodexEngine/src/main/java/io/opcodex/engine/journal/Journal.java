@@ -9,7 +9,6 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.function.Predicate;
 
-import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 
 import ghidra.util.Msg;
@@ -20,15 +19,25 @@ public final class Journal {
 	public static final String FILE_NAME = "journal.jsonl";
 
 	private final Path file;
+	private int unreadableLines;
 
 	public Journal(Path dataDir) {
 		this.file = dataDir.resolve(FILE_NAME);
 	}
 
-	/** Appends one entry and forces it to disk before returning. */
+	/**
+	 * Appends one whole line and forces it to disk before returning. If an earlier write was
+	 * torn by a crash (the file doesn't end in a newline), the torn line is closed first so the
+	 * new entry never merges with it.
+	 */
 	public synchronized void append(JournalEntry entry) throws IOException {
 		Files.createDirectories(file.getParent());
-		byte[] line = (entry.toJson().toString() + "\n").getBytes(StandardCharsets.UTF_8);
+		String json = entry.toJson().toString() + "\n";
+		if (endsTorn()) {
+			Msg.warn(this, "Closing a torn journal line in " + file);
+			json = "\n" + json;
+		}
+		byte[] line = json.getBytes(StandardCharsets.UTF_8);
 		try (FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE,
 			StandardOpenOption.WRITE, StandardOpenOption.APPEND)) {
 			ByteBuffer buffer = ByteBuffer.wrap(line);
@@ -39,10 +48,31 @@ public final class Journal {
 		}
 	}
 
-	/** Entries matching the filter, newest first. */
+	private boolean endsTorn() throws IOException {
+		if (!Files.exists(file)) {
+			return false;
+		}
+		try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
+			long size = channel.size();
+			if (size == 0) {
+				return false;
+			}
+			ByteBuffer last = ByteBuffer.allocate(1);
+			channel.read(last, size - 1);
+			return last.get(0) != '\n';
+		}
+	}
+
+	/** Lines skipped as unreadable (torn or malformed) by the last read. */
+	public synchronized int unreadableLines() {
+		return unreadableLines;
+	}
+
+	/** Entries matching the filter, newest first. Unreadable lines are skipped and counted. */
 	public synchronized List<JournalEntry> newestFirst(Predicate<JournalEntry> filter)
 			throws IOException {
 		List<JournalEntry> out = new ArrayList<>();
+		unreadableLines = 0;
 		if (!Files.exists(file)) {
 			return out;
 		}
@@ -56,8 +86,9 @@ public final class Journal {
 					out.add(entry);
 				}
 			}
-			catch (JsonParseException | IllegalStateException | NullPointerException e) {
-				// A torn final line after a crash; keep every complete entry.
+			catch (RuntimeException e) {
+				// A torn line after a crash, or one with wrong types; keep every complete entry.
+				unreadableLines++;
 				Msg.warn(this, "Skipping an unreadable journal line in " + file);
 			}
 		}

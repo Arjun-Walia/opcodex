@@ -1,4 +1,5 @@
 // Copyright 2026 Opcodex contributors. SPDX-License-Identifier: Apache-2.0
+import { extensions } from '@opcodex/extensions';
 import type { ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Bot, House, LayoutGrid, MessageSquare, Puzzle, Search, Settings, SquareTerminal } from 'lucide-react';
 import { usePrefs } from '../state/prefs';
@@ -54,7 +55,7 @@ export function Frame({ screen, onNavigate, onPalette, terminalOpen, onTerminal,
   return (
     <div className="frame">
       <nav className="rail" aria-label="Main">
-        <button type="button" className="rail-logo" aria-label="Opcodex home" onClick={() => onNavigate('home')}>
+        <button type="button" className="rail-logo" aria-label={`${extensions.edition.name} home`} onClick={() => onNavigate('home')}>
           <Logo size={26} surface={prefs.theme.kind} />
         </button>
         <RailButton label="Home" current={screen === 'home'} onClick={() => onNavigate('home')}>
@@ -112,7 +113,7 @@ export function Frame({ screen, onNavigate, onPalette, terminalOpen, onTerminal,
               )}
             </>
           ) : (
-            <strong>{screen === 'settings' ? 'Settings' : screen === 'agents' ? 'Agents' : screen === 'plugins' ? 'Plugins' : 'Opcodex'}</strong>
+            <strong>{screen === 'settings' ? 'Settings' : screen === 'agents' ? 'Agents' : screen === 'plugins' ? 'Plugins' : extensions.edition.name}</strong>
           )}
         </div>
         <button type="button" className="topbar-search" onClick={onPalette}>

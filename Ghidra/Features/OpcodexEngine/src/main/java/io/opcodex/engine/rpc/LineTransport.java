@@ -26,11 +26,20 @@ public final class LineTransport {
 	private final OutputStream out;
 	private final Dispatcher dispatcher;
 	private final Object writeLock = new Object();
+	private final Runnable onAuthenticated;
 
 	public LineTransport(InputStream in, OutputStream out, Dispatcher dispatcher) {
+		this(in, out, dispatcher, () -> {
+		});
+	}
+
+	/** {@code onAuthenticated} runs whenever a request carries an accepted token. */
+	public LineTransport(InputStream in, OutputStream out, Dispatcher dispatcher,
+			Runnable onAuthenticated) {
 		this.in = new BufferedInputStream(Objects.requireNonNull(in, "in"));
 		this.out = new BufferedOutputStream(Objects.requireNonNull(out, "out"));
 		this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
+		this.onAuthenticated = Objects.requireNonNull(onAuthenticated, "onAuthenticated");
 	}
 
 	/** Serves requests until the input ends or the output fails. */
@@ -61,7 +70,7 @@ public final class LineTransport {
 			if (text.isEmpty()) {
 				continue;
 			}
-			String response = dispatcher.handleLine(text, this::sendEvent);
+			String response = dispatcher.handleLine(text, this::sendEvent, onAuthenticated);
 			if (response != null) {
 				writeLine(response);
 			}

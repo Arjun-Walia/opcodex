@@ -91,6 +91,8 @@ def package_release(source: Path, destination: Path, platform: str,
         'docs/WhatsNew.html': repository / 'opcodex/WHATS_NEW.html',
         'MODIFICATIONS.md': repository / 'MODIFICATIONS.md',
         'THIRD_PARTY_NOTICES.md': repository / 'THIRD_PARTY_NOTICES.md',
+        # Licences of the desktop app's and CLI's own dependencies (generate_third_party_licenses.py).
+        'THIRD_PARTY_LICENSES.md': repository / 'opcodex/THIRD_PARTY_LICENSES.md',
         'opcodexRun': repository / 'opcodexRun',
         'opcodexRun.bat': repository / 'opcodexRun.bat',
         'support/opcodex.ico': repository / 'opcodex/branding/opcodex.ico',

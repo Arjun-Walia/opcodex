@@ -96,7 +96,7 @@ final class SystemOps {
 					out.addProperty("expiresInSec", PolicyChallenges.LIFETIME.toSeconds());
 					out.addProperty("project", services.workspace().projectName());
 					return out;
-				}),
+				}).unlisted(),
 			new Operation("policy.confirmChange",
 				"Completes a policy change with the code the person typed. One attempt per code.",
 				OperationClass.READ, confirmSchema(), Schemas.any("Policy."), (ctx, params) -> {
@@ -111,7 +111,7 @@ final class SystemOps {
 					JsonObject out = new JsonObject();
 					out.addProperty("mode", mode.wireName());
 					return out;
-				}),
+				}).unlisted(),
 			new Operation("catalog.list",
 				"Lists every operation with its description, class and parameter schema.",
 				OperationClass.READ, Schemas.object(), Schemas.any("Operation descriptions."),

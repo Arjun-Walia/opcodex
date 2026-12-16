@@ -139,4 +139,31 @@ public class FunctionOpsTest extends AbstractGhidraHeadlessIntegrationTest {
 				.getAsJsonArray("items");
 		assertEquals(0, none.size());
 	}
+
+	@Test
+	public void callersAndCalleesArePaged() throws Exception {
+		for (int i = 2; i <= 4; i++) {
+			builder.createMemoryCallReference("0x" + Integer.toHexString(0x1000 + i * 2), "0x1002");
+		}
+		JsonObject page1 = engine.client("function.callers",
+			params("programId", programId, "address", "0x1002", "limit", 3)).getAsJsonObject();
+		assertEquals(3, page1.getAsJsonArray("items").size());
+		assertEquals(addr("0x1000"),
+			page1.getAsJsonArray("items").get(0).getAsJsonObject().get("entry").getAsString());
+		JsonObject page2 = engine.client("function.callers", params("programId", programId,
+			"address", "0x1002", "limit", 3, "cursor", page1.get("nextCursor").getAsString()))
+				.getAsJsonObject();
+		assertEquals(1, page2.getAsJsonArray("items").size());
+		assertFalse(page2.has("nextCursor"));
+
+		JsonObject callees = engine.client("function.callees",
+			params("programId", programId, "address", "0x1000")).getAsJsonObject();
+		assertEquals(1, callees.getAsJsonArray("items").size());
+		assertEquals("f1",
+			callees.getAsJsonArray("items").get(0).getAsJsonObject().get("name").getAsString());
+
+		JsonObject described = engine.client("function.get",
+			params("programId", programId, "address", "0x1002")).getAsJsonObject();
+		assertEquals(4, described.get("callerCount").getAsInt());
+	}
 }
