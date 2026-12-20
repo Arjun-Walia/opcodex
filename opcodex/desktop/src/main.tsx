@@ -9,7 +9,11 @@ import './styles/app.css';
 import './styles/experience.css';
 import './styles/tools.css';
 import './styles/chat.css';
+import { extensions } from '@opcodex/extensions';
+import './styles/workspace.css';
 import { App } from './App';
+
+document.title = extensions.edition.name;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

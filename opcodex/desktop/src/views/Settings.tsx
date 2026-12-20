@@ -1,6 +1,7 @@
 // Copyright 2026 Opcodex contributors. SPDX-License-Identifier: Apache-2.0
 import { useRef, useState, type ChangeEvent } from 'react';
 import { Bot, Check, Download, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { extensions } from '@opcodex/extensions';
 import { AiModels } from '../components/AiModels';
 import { Logo } from '../components/Logo';
 import { useEngine } from '../state/session';
@@ -62,6 +63,10 @@ const SHORTCUTS: [string, string[]][] = [
   ['Strings', ['Alt', '5']],
   ['Graph', ['Alt', '6']],
   ['Debug', ['Alt', '7']],
+  ['Symbols', ['Alt', '8']],
+  ['Search', ['Alt', '9']],
+  ['Types', ['Alt', '0']],
+  ['Findings', ['Alt', 'F']],
   ['Debug: run', ['F5']],
   ['Debug: step over', ['F10']],
   ['Debug: step into', ['F11']],
@@ -80,6 +85,7 @@ export function Settings({ onOpenAgents }: { onOpenAgents: () => void }) {
   const [editing, setEditing] = useState<Theme | null>(null);
   const [notice, setNotice] = useState<string>();
   const fileInput = useRef<HTMLInputElement>(null);
+  const isCommunityEdition = extensions.edition.id === 'community';
   const opcodex = prefs.themes.filter((t) => t.source === 'opcodex');
   const community = prefs.themes.filter((t) => t.source === 'community');
   const yours = prefs.themes.filter((t) => t.source === 'custom');
@@ -264,7 +270,7 @@ export function Settings({ onOpenAgents }: { onOpenAgents: () => void }) {
           </div>
           <dl className="kv wide">
             <dt>Edition</dt>
-            <dd>{engine.data ? `Opcodex ${engine.data.edition === 'community' ? 'Community' : engine.data.edition}` : '…'}</dd>
+            <dd>{engine.data ? (engine.data.edition === 'community' ? 'Opcodex Community' : extensions.edition.name) : '…'}</dd>
             <dt>Analysis engine</dt>
             <dd>{engine.data?.engineVersion ?? (engine.error ? 'Not running' : '…')}</dd>
             <dt>Engine API</dt>
@@ -274,12 +280,26 @@ export function Settings({ onOpenAgents }: { onOpenAgents: () => void }) {
           </dl>
         </section>
 
+        {extensions.settingsSections.map((section) => (
+          <section key={section.id} className="settings-section" data-extension-section={section.id} aria-labelledby={`settings-${section.id}`}>
+            <div className="settings-head">
+              <div>
+                <h2 id={`settings-${section.id}`}>{section.title}</h2>
+              </div>
+            </div>
+            {section.render()}
+          </section>
+        ))}
+
         <section className="settings-section">
           <div className="about">
             <Logo size={56} surface={prefs.theme.kind} />
             <div>
-              <h3>Opcodex Community</h3>
-              <p>Free and open source under the Apache License 2.0. opcodex.xyz</p>
+              <h3>{isCommunityEdition ? `${extensions.edition.name} Community` : extensions.edition.name}</h3>
+              <p>
+                {isCommunityEdition ? 'Free and open source' : 'Includes Opcodex Community, free and open source'} under the Apache
+                License 2.0. opcodex.xyz
+              </p>
               <p>
                 Built on Ghidra {engine.data?.engineVersion ?? '12.1.4'}. Opcodex is an independent modified distribution and is
                 not endorsed by the National Security Agency or the Ghidra project.

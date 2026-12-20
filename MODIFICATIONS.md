@@ -234,3 +234,8 @@ The BSim query tests generate two x86 functions and keep the existing query asse
 ## Engine host, CLI and MCP (milestone 1 of the new front end)
 
 The engine host is a new module, `Ghidra/Features/OpcodexEngine`. It uses the existing headless application, project, loader, auto-analysis, decompiler, listing and symbol APIs, and changes no upstream file. The `opcodex` CLI and MCP server are a new Rust crate in `opcodex/cli`. Both carry the Opcodex Apache-2.0 header. See `docs/superpowers/specs/2026-11-15-opcodex-new-front-end-design.md`.
+
+## 2026-12-16 | Windows preview preparation
+
+- OPCODEX: `Ghidra/application.properties` advances the product preview to 1.0.0-alpha.3. Engine compatibility stays at 12.1.4.
+- OPCODEX: `Ghidra/Features/VersionTracking/src/test/java/ghidra/feature/vt/db/VTDomainObjectEventsTest.java` disables automatic event delivery in the test fixture so a queued notification cannot cross its explicit flush boundary. Production event handling is unchanged.

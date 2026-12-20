@@ -12,6 +12,7 @@ import ghidra.app.decompiler.*;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.*;
 import ghidra.program.model.mem.MemoryAccessException;
+import ghidra.program.model.pcode.HighGlobal;
 import ghidra.program.model.pcode.HighVariable;
 import io.opcodex.engine.catalog.*;
 import io.opcodex.engine.rpc.RpcException;
@@ -55,8 +56,7 @@ final class CodeOps {
 			services.workspace().get(Params.requireString(params, "programId"));
 		Program program = handle.program();
 		Function function = FunctionOps.containing(program, params);
-		DecompilerPool pool =
-			handle.attachment(DecompilerPool.class, () -> new DecompilerPool(program));
+		DecompilerPool pool = DecompilerPool.of(handle);
 		DecompileResults results = pool.decompile(function, Params.integer(params, "timeoutSec", 30));
 
 		JsonObject out = new JsonObject();
@@ -94,10 +94,19 @@ final class CodeOps {
 			HighVariable variable = token.getHighVariable();
 			if (variable != null && variable.getName() != null) {
 				t.addProperty("varName", variable.getName());
+				addGlobal(variable, t);
 			}
 			out.add(t);
 		}
 		return out;
+	}
+
+	/** For a global variable, its address, so the desktop can retype it in place. */
+	private static void addGlobal(HighVariable variable, JsonObject t) {
+		if (variable instanceof HighGlobal global && global.getRepresentative() != null &&
+			global.getRepresentative().getAddress().isMemoryAddress()) {
+			t.addProperty("globalAddress", global.getRepresentative().getAddress().toString());
+		}
 	}
 
 	private static String kind(ClangToken token) {

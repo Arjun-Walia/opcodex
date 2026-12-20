@@ -1,4 +1,12 @@
 // Copyright 2026 Opcodex contributors. SPDX-License-Identifier: Apache-2.0
+// Use upstream's longer asynchronous wait budget for the debugger GUI tests on shared CI.
+// Keep all assertions, test reports and failure checks enabled.
+if (providers.gradleProperty('opcodexCiTests').getOrElse('false') == 'true') {
+    project(':DebuggerIntegrationTest').tasks.withType(Test).configureEach {
+        systemProperty 'ghidra.test.property.parallel.mode', 'true'
+    }
+}
+
 def opcodexPython = providers.gradleProperty('opcodexPython').getOrElse(
     System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3')
 

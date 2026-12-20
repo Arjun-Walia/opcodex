@@ -43,6 +43,10 @@ Every request is checked against its operation's schema. Unknown parameters, mis
 
 `engine.info`, `catalog.list`, `project.create` (refuses to replace an existing project), `project.open`, `project.close`, `program.list`, `program.info`, `program.import`, `program.analyze`, `program.functions.list`, `function.get`, `code.decompile`, `code.disassemble`, `xrefs.to`, `xrefs.from`, `program.strings.list`, `symbol.rename`, `comment.set`, `history.list`, `history.revert`, `policy.get`, `policy.set` (desktop only), `policy.requestChange` and `policy.confirmChange` (terminal confirmation; not offered to agents).
 
+Workspace depth: `symbol.list` (filters `name`, `type`, `namespace`, `source`), `program.imports`, `program.exports`; `search.text` (`in`: names, comments, strings or memory), `search.bytes` (hex with `??` and nibble wildcards) and `search.instructions` (mnemonic and operand globs, or `regex`), each paged with a time budget per page (`partial: true` plus a cursor when it runs out); `type.list`, `type.get`, `type.archives`, `type.define`; `variable.retype`, `function.setSignature`; `code.define`, `data.define`, `listing.clear`; `memory.patch`, `instruction.assemble`. Every edit among these takes `expectedRevision`, is journaled with a snapshot of its target, and can be reverted with `history.revert`.
+
+`program.exportBinary` writes the original file with the patches applied to any path on this computer, so it is a `run` operation: under `allow-writes` a client still needs approval. It refuses to replace a file unless `overwrite` is true, including a file that appears while the export is being written. It isn't journaled and can't be reverted.
+
 `catalog.list` returns each operation's description, class (`read`, `write`, `run` or `system`) and JSON Schema.
 
 Set `background: true` in `program.analyze` to get a `jobId` immediately. The initiating connection receives `job.progress` notifications with the job state, message, progress and maximum. Poll `job.get` for the result or error and use `job.list` to see recent jobs in the open project. `job.cancel` requests cooperative cancellation before the transaction commits. Jobs belong to the open project and last for the lifetime of the engine session.
@@ -62,8 +66,8 @@ The approval policy is stored per project in `opcodex/policy.json`:
 | Mode | Effect |
 |---|---|
 | `ask` (default) | Clients can't write or run code. |
-| `allow-writes` | Clients can write. |
-| `allow-all` | Clients can write and run code. |
+| `allow-writes` | Clients can edit programs, but not run code or export files. |
+| `allow-all` | Clients can also run code and export files (`program.exportBinary`). |
 
 The desktop is always allowed. The policy is changed from the desktop, or with `opcodex policy set` typed at a terminal.
 

@@ -1,0 +1,22 @@
+{
+  "id": "OPX003",
+  "name": "alloc-size-overflow",
+  "version": 1,
+  "kind": "alloc-size",
+  "severity": "medium",
+  "confidence": "medium",
+  "cwe": "CWE-190",
+  "shortDescription": "Allocation size computed without an overflow check",
+  "fullDescription": "The size passed to an allocator is computed by multiplying, adding or shifting values that aren't constants, and nothing compares them first. If the computation wraps, the buffer is smaller than the code expects.",
+  "help": "Check the operands before computing the size (or use calloc, which checks the multiplication).",
+  "arithmetic": ["INT_MULT", "INT_ADD", "INT_LEFT"],
+  "calls": [
+    { "names": ["malloc", "_malloc_base", "xmalloc", "g_malloc"], "sizeArgs": [0] },
+    { "names": ["calloc"], "sizeArgs": [0, 1] },
+    { "names": ["realloc", "_realloc_base"], "sizeArgs": [1] },
+    { "names": ["HeapAlloc", "RtlAllocateHeap"], "sizeArgs": [2] },
+    { "names": ["HeapReAlloc"], "sizeArgs": [3] },
+    { "names": ["LocalAlloc", "GlobalAlloc", "VirtualAlloc", "CoTaskMemAlloc"], "sizeArgs": [1] },
+    { "names": ["operator.new", "operator.new[]", "_Znwm", "_Znam", "_Znwj", "_Znaj", "??2@YAPEAX_K@Z", "??_U@YAPEAX_K@Z", "??2@YAPAXI@Z", "??_U@YAPAXI@Z"], "sizeArgs": [0] }
+  ]
+}

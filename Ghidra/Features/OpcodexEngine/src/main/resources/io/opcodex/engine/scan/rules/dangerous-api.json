@@ -1,0 +1,20 @@
+{
+  "id": "OPX001",
+  "name": "dangerous-api",
+  "version": 1,
+  "kind": "dangerous-call",
+  "severity": "high",
+  "confidence": "high",
+  "cwe": "CWE-242",
+  "shortDescription": "Call to an inherently dangerous function",
+  "fullDescription": "These functions can't bound the data they write, or run a command built at run time. Any caller is worth a look.",
+  "help": "Replace unbounded string functions with bounded ones (fgets, strlcpy, snprintf) and avoid building shell commands from data.",
+  "calls": [
+    { "names": ["gets", "_getws"], "message": "{callee} reads a line with no length limit." },
+    { "names": ["strcpy", "wcscpy", "lstrcpyA", "lstrcpyW", "lstrcpy", "StrCpyA", "StrCpyW", "_mbscpy"], "message": "{callee} copies a string with no length limit." },
+    { "names": ["strcat", "wcscat", "lstrcatA", "lstrcatW", "lstrcat", "StrCatA", "StrCatW", "_mbscat"], "message": "{callee} appends a string with no length limit." },
+    { "names": ["sprintf", "vsprintf", "swprintf", "vswprintf", "wsprintfA", "wsprintfW"], "message": "{callee} formats into a buffer with no length limit." },
+    { "names": ["scanf", "sscanf", "fscanf", "wscanf", "swscanf", "fwscanf"], "formatArgByName": { "scanf": 0, "wscanf": 0, "sscanf": 1, "swscanf": 1, "fscanf": 1, "fwscanf": 1 }, "formatMatches": "%l?[sS\\[]", "message": "{callee} reads a string (%s) with no width limit." },
+    { "names": ["system", "_wsystem", "popen", "_popen", "_wpopen", "WinExec", "ShellExecuteA", "ShellExecuteW", "execl", "execlp", "execv", "execvp"], "argNotConstant": { "system": 0, "_wsystem": 0, "popen": 0, "_popen": 0, "_wpopen": 0, "WinExec": 0, "ShellExecuteA": 2, "ShellExecuteW": 2, "execl": 0, "execlp": 0, "execv": 0, "execvp": 0 }, "severity": "high", "confidence": "medium", "message": "{callee} runs a command that isn't a constant string." }
+  ]
+}

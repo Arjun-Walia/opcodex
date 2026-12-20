@@ -12,18 +12,35 @@ import ghidra.util.task.TaskMonitor;
 import io.opcodex.engine.rpc.ErrorCode;
 import io.opcodex.engine.rpc.RpcException;
 
-/** A small pool of decompiler processes for one program; disposed when the program closes. */
+/**
+ * A small pool of decompiler processes for one program; disposed when the program closes.
+ * Closing wakes every waiter at once; a decompiler still in use when the pool closes is
+ * disposed when it is returned, never while it is decompiling.
+ */
 final class DecompilerPool implements AutoCloseable {
 
 	static final int SIZE = 2;
+	private static final long WAIT_NANOS = TimeUnit.MINUTES.toNanos(5);
 
 	private final Program program;
-	private final BlockingQueue<DecompInterface> idle = new ArrayBlockingQueue<>(SIZE);
+	private final List<DecompInterface> idle = new ArrayList<>();
 	private final List<DecompInterface> all = new ArrayList<>();
 	private boolean closed;
 
 	DecompilerPool(Program program) {
 		this.program = program;
+	}
+
+	/** The program's pool, created on first use; NOT_FOUND once the program has closed. */
+	static DecompilerPool of(io.opcodex.engine.workspace.ProgramHandle handle)
+			throws RpcException {
+		try {
+			return handle.attachment(DecompilerPool.class,
+				() -> new DecompilerPool(handle.program()));
+		}
+		catch (IllegalStateException e) {
+			throw new RpcException(ErrorCode.NOT_FOUND, "The program was closed.");
+		}
 	}
 
 	DecompileResults decompile(Function function, int timeoutSec) throws RpcException {
@@ -44,58 +61,75 @@ final class DecompilerPool implements AutoCloseable {
 			return results;
 		}
 		finally {
-			idle.offer(decompiler);
+			release(decompiler);
 		}
 	}
 
-	private DecompInterface borrow() throws RpcException {
-		synchronized (this) {
+	/** Takes an idle decompiler, starts one if the pool isn't full, or waits for one. */
+	synchronized DecompInterface borrow() throws RpcException {
+		long deadline = System.nanoTime() + WAIT_NANOS;
+		while (true) {
 			if (closed) {
 				throw new RpcException(ErrorCode.NOT_FOUND, "The program was closed.");
 			}
-			DecompInterface ready = idle.poll();
-			if (ready != null) {
-				return ready;
+			if (!idle.isEmpty()) {
+				return idle.remove(idle.size() - 1);
 			}
 			if (all.size() < SIZE) {
-				DecompInterface created = new DecompInterface();
-				created.toggleCCode(true);
-				created.toggleSyntaxTree(true);
-				created.setSimplificationStyle("decompile");
-				// Show comments people and agents add, not only those the analysis produced.
-				ghidra.app.decompiler.DecompileOptions options = new ghidra.app.decompiler.DecompileOptions();
-				options.grabFromProgram(program);
-				options.setEOLCommentIncluded(true);
-				options.setPRECommentIncluded(true);
-				created.setOptions(options);
-				if (!created.openProgram(program)) {
-					String message = created.getLastMessage();
-					created.dispose();
-					throw new RpcException(ErrorCode.ENGINE_ERROR,
-						"The decompiler couldn't start: " + message);
-				}
+				DecompInterface created = start();
 				all.add(created);
 				return created;
 			}
-		}
-		try {
-			DecompInterface next = idle.poll(5, TimeUnit.MINUTES);
-			if (next == null) {
+			long left = deadline - System.nanoTime();
+			if (left <= 0) {
 				throw new RpcException(ErrorCode.CANCELLED, "Timed out waiting for a decompiler.");
 			}
-			return next;
+			try {
+				TimeUnit.NANOSECONDS.timedWait(this, left);
+			}
+			catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				throw new RpcException(ErrorCode.CANCELLED, "Decompile was cancelled.");
+			}
 		}
-		catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-			throw new RpcException(ErrorCode.CANCELLED, "Decompile was cancelled.");
+	}
+
+	/** Returns a borrowed decompiler; after close it is disposed instead. */
+	synchronized void release(DecompInterface decompiler) {
+		if (closed) {
+			decompiler.dispose();
+			return;
 		}
+		idle.add(decompiler);
+		notifyAll();
+	}
+
+	private DecompInterface start() throws RpcException {
+		DecompInterface created = new DecompInterface();
+		created.toggleCCode(true);
+		created.toggleSyntaxTree(true);
+		created.setSimplificationStyle("decompile");
+		// Show comments people and agents add, not only those the analysis produced.
+		DecompileOptions options = new DecompileOptions();
+		options.grabFromProgram(program);
+		options.setEOLCommentIncluded(true);
+		options.setPRECommentIncluded(true);
+		created.setOptions(options);
+		if (!created.openProgram(program)) {
+			String message = created.getLastMessage();
+			created.dispose();
+			throw new RpcException(ErrorCode.ENGINE_ERROR,
+				"The decompiler couldn't start: " + message);
+		}
+		return created;
 	}
 
 	@Override
 	public synchronized void close() {
 		closed = true;
-		all.forEach(DecompInterface::dispose);
-		all.clear();
+		idle.forEach(DecompInterface::dispose);
 		idle.clear();
+		all.clear();
+		notifyAll();
 	}
 }

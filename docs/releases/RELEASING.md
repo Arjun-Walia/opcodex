@@ -2,6 +2,13 @@
 
 # Releasing Opcodex
 
+## Current Windows preview
+
+The public MSI remains 0.1.13. The next candidate uses product 1.0.0-alpha.3 and MSI 0.1.15. Build from a reviewed clean commit. Run the Windows desktop tests and independently verify the packaged Tauri app on a fresh profile and an upgrade. Sign executable payloads before packing, sign the MSI, then regenerate and verify the final hashes and provenance. Confirm WebView2 startup, basic project operations, CLI availability, retained settings and uninstall.
+
+The draft workflows validate all platforms. Only the verified Windows MSI and its checksum and JSON belong in this preview. Check the draft assets before publication. The Linux check covers the Java workbench only.
+
+
 ## Versions and source
 
 `Ghidra/application.properties` keeps `application.version` at the compatible upstream engine version. `opcodex.version` is the product semantic version. `opcodex/upstream.json` pins the stable source. Change the product version, notes and compatibility record deliberately; do not alter the engine version merely to label a product release.

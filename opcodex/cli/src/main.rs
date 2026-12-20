@@ -96,7 +96,7 @@ fn run() -> Result<()> {
             mcp::serve(project)
         }
         "policy" => policy(&global, args),
-        "policy.requestChange" | "policy.confirmChange" => {
+        name if catalog::is_terminal_only(name) => {
             bail!("Change the approval policy with `opcodex policy set <mode>` in a terminal.")
         }
         _ => run_operation(&global, &command, args),
@@ -159,15 +159,7 @@ fn run_operation(global: &Global, command: &str, args: &[String]) -> Result<()> 
     let mut client = connect(global)?;
     let catalog = client.call("catalog.list", json!({}))?;
     if command == "commands" {
-        let ops = catalog.as_array().cloned().unwrap_or_default();
-        for op in ops {
-            println!(
-                "{:<26} {:<6} {}",
-                op["name"].as_str().unwrap_or(""),
-                op["class"].as_str().unwrap_or(""),
-                op["description"].as_str().unwrap_or("")
-            );
-        }
+        println!("{}", catalog::commands(&catalog));
         return Ok(());
     }
     let Some(op) = catalog::find(&catalog, command) else {

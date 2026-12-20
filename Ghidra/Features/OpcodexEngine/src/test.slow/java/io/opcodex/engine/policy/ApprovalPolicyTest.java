@@ -55,6 +55,35 @@ public class ApprovalPolicyTest extends AbstractGhidraHeadlessIntegrationTest {
 	}
 
 	@Test
+	public void approvalPreviewRedactsSecretValuesAtAnyDepth() {
+		JsonObject nested = params("Authorization", "Bearer nested-bearer-value", "note", "kept");
+		JsonArray list = new JsonArray();
+		list.add(params("PASSWORD", "list-password-value"));
+		JsonObject call = params("apiKey", "sk-top-level-value", "api_key", "snake-key-value",
+			"token", "token-value", "secret", "secret-value", "key", "plain-key-value",
+			"keyCount", 7, "headers", nested, "accounts", list, "label", "visible-label");
+		// A non-string value under a secret-looking key isn't a secret: it stays visible.
+		call.add("Key", params("id", "inner-id"));
+		JsonObject open = new JsonObject();
+		open.addProperty("type", "object");
+		engine.core().services().catalog().register(new Operation("test.anyParams",
+			"Runs code with any parameters.", OperationClass.RUN, open, Schemas.object(),
+			(ctx, p) -> new JsonObject()));
+		JsonObject response = engine.raw(EngineHarness.CLIENT, null, "test.anyParams", call);
+		assertEquals("APPROVAL_REQUIRED", EngineHarness.errorCode(response));
+		String preview = response.getAsJsonObject("error").getAsJsonObject("data")
+				.get("preview").getAsString();
+		for (String hidden : new String[] { "sk-top-level-value", "snake-key-value",
+			"token-value", "secret-value", "plain-key-value", "nested-bearer-value",
+			"list-password-value" }) {
+			assertFalse(preview, preview.contains(hidden));
+		}
+		assertTrue(preview, preview.contains("kept"));
+		assertTrue(preview, preview.contains("inner-id"));
+		assertTrue(preview, preview.contains("\"apiKey\""));
+	}
+
+	@Test
 	public void allowWritesPermitsClientRenameButNotRun() {
 		engine.desktop("policy.set", params("mode", "allow-writes"));
 		JsonObject renamed = clientRename("parse_header");

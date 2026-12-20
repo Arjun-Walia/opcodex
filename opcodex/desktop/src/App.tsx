@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { pickPath } from './engine/client';
 import { AgentChat } from './components/AgentChat';
 import { CommandPalette } from './components/CommandPalette';
+import { CurrentSignatureDialog } from './components/EditDialogs';
+import { ExportDialog, PatchDialog } from './components/PatchDialogs';
 import { DropTarget } from './components/DropTarget';
 import { TerminalPanel } from './components/TerminalPanel';
 import { Frame, type Screen } from './components/Frame';
@@ -25,6 +27,7 @@ function Shell() {
   const [agent, setAgent] = useState(false);
   const [terminal, setTerminal] = useState(false);
   const [chat, setChat] = useState(false);
+  const [dialog, setDialog] = useState<'patch' | 'export' | 'signature' | null>(null);
 
   useEffect(() => {
     if (session.programId && !session.activity) setScreen('workspace');
@@ -35,7 +38,19 @@ function Shell() {
   }, [session.project, screen]);
 
   useEffect(() => {
-    const tabs: Record<string, Tab> = { '1': 'overview', '2': 'decompile', '3': 'disassembly', '4': 'hex', '5': 'strings', '6': 'graph', '7': 'debug' };
+    const tabs: Record<string, Tab> = {
+      '1': 'overview',
+      '2': 'decompile',
+      '3': 'disassembly',
+      '4': 'hex',
+      '5': 'strings',
+      '6': 'graph',
+      '7': 'debug',
+      '8': 'symbols',
+      '9': 'search',
+      '0': 'types',
+      f: 'findings',
+    };
     function onKey(e: KeyboardEvent) {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'k') {
@@ -50,6 +65,9 @@ function Shell() {
       } else if (mod && e.key === ',') {
         e.preventDefault();
         setScreen('settings');
+      } else if (mod && e.shiftKey && e.key.toLowerCase() === 'f' && session.programId) {
+        e.preventDefault();
+        session.setTab('search');
       } else if (e.altKey && tabs[e.key]) {
         e.preventDefault();
         session.setTab(tabs[e.key]);
@@ -131,9 +149,15 @@ function Shell() {
           onAgent={() => setScreen('agents')}
           onChat={() => setChat(true)}
           onPlugins={() => setScreen('plugins')}
+          onPatch={() => setDialog('patch')}
+          onExport={() => setDialog('export')}
+          onSignature={() => setDialog('signature')}
         />
       )}
       {agent && <AgentSheet onClose={() => setAgent(false)} />}
+      {session.programId && dialog === 'patch' && <PatchDialog onClose={() => setDialog(null)} />}
+      {session.programId && dialog === 'export' && <ExportDialog onClose={() => setDialog(null)} />}
+      {session.programId && dialog === 'signature' && <CurrentSignatureDialog onClose={() => setDialog(null)} />}
       <DropTarget onOpened={() => setScreen('home')} />
     </>
   );

@@ -1,0 +1,17 @@
+{
+  "id": "OPX002",
+  "name": "format-string",
+  "version": 2,
+  "kind": "format-string",
+  "severity": "high",
+  "confidence": "high",
+  "cwe": "CWE-134",
+  "shortDescription": "Format string that isn't a constant",
+  "fullDescription": "A printf-family call whose format argument isn't a constant string lets whoever controls that data read or write memory with %x, %s and %n.",
+  "help": "Pass data as an argument: printf(\"%s\", text), not printf(text).",
+  "calls": [
+    { "names": ["printf", "vprintf", "wprintf", "vwprintf", "syslog_format", "warn", "vwarn"], "formatArg": 0 },
+    { "names": ["fprintf", "vfprintf", "sprintf", "vsprintf", "fwprintf", "vfwprintf", "dprintf", "vdprintf", "wsprintfA", "wsprintfW", "syslog", "vsyslog", "err", "asprintf", "vasprintf"], "formatArg": 1 },
+    { "names": ["snprintf", "vsnprintf", "_snprintf", "_vsnprintf", "swprintf", "vswprintf", "_snwprintf", "StringCchPrintfA", "StringCchPrintfW"], "formatArg": 2 }
+  ]
+}

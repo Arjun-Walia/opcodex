@@ -1,0 +1,18 @@
+{
+  "id": "OPX007",
+  "name": "unchecked-input-length",
+  "version": 1,
+  "kind": "unchecked-length",
+  "severity": "medium",
+  "confidence": "low",
+  "cwe": "CWE-130",
+  "shortDescription": "Length read from input used without a bounds check",
+  "fullDescription": "A function reads external input and then copies or allocates with a size that comes from memory or a call result, with no comparison on the way. Best effort: the size may be checked elsewhere.",
+  "help": "Validate lengths that come from files, sockets or messages against the buffer size before using them.",
+  "sources": ["recv", "recvfrom", "WSARecv", "read", "fread", "ReadFile", "InternetReadFile", "WinHttpReadData", "fgets", "ReadProcessMemory"],
+  "sinks": [
+    { "names": ["memcpy", "memmove", "RtlCopyMemory", "RtlMoveMemory", "CopyMemory", "strncpy"], "sizeArg": 2 },
+    { "names": ["malloc", "alloca", "_alloca"], "sizeArg": 0 },
+    { "names": ["HeapAlloc"], "sizeArg": 2 }
+  ]
+}

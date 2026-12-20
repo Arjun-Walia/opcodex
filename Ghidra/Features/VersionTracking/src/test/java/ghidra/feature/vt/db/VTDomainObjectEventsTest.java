@@ -57,22 +57,14 @@ public class VTDomainObjectEventsTest extends VTBaseTestCase {
 		Msg.debug(this, "\n\nsetUp(): " + testName.getMethodName());
 		transactionID = db.startTransaction("Test");
 
+		// OPCODEX: in headless runs the timer can remove a batch just before flushEvents()
+		// and deliver it after clearEvents(). Only explicit flushes drive this fixture.
+		Object support = getInstanceField("docs", db);
+		GhidraTimer timer = (GhidraTimer) getInstanceField("timer", support);
+		timer.stop();
+		timer.setTimerCallback(() -> {});
 		db.addListener(listener);
-
-		disableDocsTimer();
-
 		clearEvents();
-	}
-
-	private <T extends GhidraTimer> void disableDocsTimer() {
-		// The DomainObjectChangeSupport class uses a timer.  In SOP, the timer fires its
-		// events on the Swing thread.
-		// We are in a headless environment.  Resultingly, we cannot use the Swing thread to
-		// synchronize events when we flush them.  Here we mock the timer, preventing it
-		// from starting. Without the timer, we can rely on our flushing of the queued events.
-
-		// TODO Not sure we need to disable this timer any more.  Leaving this comment here for
-		// a while in case we get sporadic test failures
 	}
 
 	@Override
@@ -328,7 +320,7 @@ public class VTDomainObjectEventsTest extends VTBaseTestCase {
 			return events.size() >= n;
 		});
 
-		assertEquals("Incorrect numbrer of domain events", n, events.size());
+		assertEquals("Incorrect number of domain events", n, events.size());
 	}
 
 	private void clearEvents() {

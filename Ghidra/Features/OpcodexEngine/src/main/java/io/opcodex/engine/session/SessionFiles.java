@@ -2,6 +2,9 @@
 package io.opcodex.engine.session;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.nio.file.attribute.*;
@@ -9,6 +12,7 @@ import java.util.EnumSet;
 import java.util.List;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 /**
  * Writes the files a CLI or MCP client uses to find and authenticate to a running engine host.
@@ -19,12 +23,40 @@ public final class SessionFiles {
 	public static final String TOKEN_FILE = "client.token";
 	public static final String ENGINE_FILE = "engine.json";
 
+	private static final int PROBE_TIMEOUT_MS = 500;
+
+	/** Another engine host is serving from the same session folder. */
+	public static final class EngineRunningException extends IOException {
+		private final long pid;
+
+		EngineRunningException(long pid, int port) {
+			super("Another Opcodex engine (pid " + pid + ") is already serving on port " + port +
+				". Use it, or stop it first.");
+			this.pid = pid;
+		}
+
+		public long pid() {
+			return pid;
+		}
+	}
+
+	private record Owner(long pid, int port) {
+	}
+
 	private SessionFiles() {
 	}
 
+	/**
+	 * Writes the session files. Refuses with {@link EngineRunningException} while another live
+	 * engine still serves from {@code dir}; files left by a stopped engine are replaced.
+	 */
 	public static void write(Path dir, String clientToken, int port, String edition,
 			String apiVersion) throws IOException {
 		Files.createDirectories(dir);
+		Owner owner = readOwner(dir);
+		if (owner != null && owner.pid() != ProcessHandle.current().pid() && isServing(owner)) {
+			throw new EngineRunningException(owner.pid(), owner.port());
+		}
 		restrictToUser(dir, true);
 		writePrivate(dir.resolve(TOKEN_FILE), clientToken + "\n");
 		JsonObject info = new JsonObject();
@@ -37,6 +69,10 @@ public final class SessionFiles {
 
 	/** Removes the session files, if this process wrote them. */
 	public static void delete(Path dir) {
+		Owner owner = readOwner(dir);
+		if (owner == null || owner.pid() != ProcessHandle.current().pid()) {
+			return; // Another engine's files (or none): leave them alone.
+		}
 		for (String name : List.of(ENGINE_FILE, TOKEN_FILE)) {
 			try {
 				Files.deleteIfExists(dir.resolve(name));
@@ -44,6 +80,36 @@ public final class SessionFiles {
 			catch (IOException e) {
 				// Best effort at shutdown; a stale file is detected by its pid.
 			}
+		}
+	}
+
+	/** The pid and port recorded in {@code engine.json}, or null when absent or unreadable. */
+	private static Owner readOwner(Path dir) {
+		try {
+			JsonObject info = JsonParser.parseString(
+				Files.readString(dir.resolve(ENGINE_FILE), StandardCharsets.UTF_8)).getAsJsonObject();
+			return new Owner(info.get("pid").getAsLong(), info.get("port").getAsInt());
+		}
+		catch (IOException | RuntimeException e) {
+			return null;
+		}
+	}
+
+	/** True when the recorded process is alive and still accepts connections on its port. */
+	private static boolean isServing(Owner owner) {
+		if (!ProcessHandle.of(owner.pid()).map(ProcessHandle::isAlive).orElse(false)) {
+			return false;
+		}
+		if (owner.port() <= 0 || owner.port() > 65535) {
+			return false;
+		}
+		try (Socket probe = new Socket()) {
+			probe.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), owner.port()),
+				PROBE_TIMEOUT_MS);
+			return true;
+		}
+		catch (IOException e) {
+			return false;
 		}
 	}
 
@@ -97,9 +163,7 @@ public final class SessionFiles {
 		if (acl == null) {
 			throw new IOException("Cannot restrict permissions on " + path);
 		}
-		UserPrincipal user = path.getFileSystem()
-				.getUserPrincipalLookupService()
-				.lookupPrincipalByName(System.getProperty("user.name"));
+		UserPrincipal user = currentUser(path.getFileSystem().getUserPrincipalLookupService());
 		AclEntry.Builder entry = AclEntry.newBuilder()
 				.setType(AclEntryType.ALLOW)
 				.setPrincipal(user)
@@ -108,5 +172,29 @@ public final class SessionFiles {
 			entry.setFlags(AclEntryFlag.FILE_INHERIT, AclEntryFlag.DIRECTORY_INHERIT);
 		}
 		acl.setAcl(List.of(entry.build()));
+	}
+
+	/**
+	 * The account running this process, read from the process token (the account that owns
+	 * the user SID) and qualified by its domain. The user.name property can be changed and a
+	 * bare name can resolve to a different account (a domain user with a local namesake).
+	 */
+	private static UserPrincipal currentUser(UserPrincipalLookupService lookup)
+			throws IOException {
+		String domain;
+		String name;
+		try {
+			com.sun.security.auth.module.NTSystem token = new com.sun.security.auth.module.NTSystem();
+			domain = token.getDomain();
+			name = token.getName();
+		}
+		catch (RuntimeException | LinkageError e) {
+			throw new IOException("Cannot identify the current Windows user", e);
+		}
+		if (name == null || name.isBlank()) {
+			throw new IOException("Cannot identify the current Windows user");
+		}
+		return lookup.lookupPrincipalByName(
+			domain == null || domain.isBlank() ? name : domain + "\\" + name);
 	}
 }
